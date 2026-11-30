@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { MentorProfile, SourceItem, MentorMemory, RiskSettings, DisciplineSettings, DisciplineMode, Trade, UserApiSettings, CustomPromptButton, MentorPersonalityId } from '../types';
 import { defaultCustomPromptButtons } from '../utils/storage';
-import { MENTOR_PERSONALITIES, getPersonalityById, MentorPersonality } from '../data/mentorPersonalities';
+import { resolveTone, MentorRoleChoice, MentorToneId } from '../data/mentorTeam';
+import { MentorTeamPicker } from './MentorTeamPicker';
 import { AddSourceModal } from './AddSourceModal';
 import { EditSourceModal } from './EditSourceModal';
 import { User } from '../firebase';
@@ -109,9 +110,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   // Mentor Profile Form
   const [mentorName, setMentorName] = useState(mentorProfile.name);
   const [mentorTitle, setMentorTitle] = useState(mentorProfile.title);
-  const [selectedPersonalityId, setSelectedPersonalityId] = useState<MentorPersonalityId>(
-    mentorProfile.personalityId || 'STANDARD_ICT'
-  );
+  const [roleLock, setRoleLock] = useState<MentorRoleChoice>(mentorProfile.roleLock || 'AUTO');
+  const [tone, setTone] = useState<MentorToneId>(resolveTone(mentorProfile));
   const [mentorLanguage, setMentorLanguage] = useState<'sv' | 'en'>(mentorProfile.language || 'sv');
   const [customButtons, setCustomButtons] = useState<CustomPromptButton[]>(
     mentorProfile.customButtons || defaultCustomPromptButtons
@@ -120,7 +120,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(() => {
     setMentorName(mentorProfile.name);
     setMentorTitle(mentorProfile.title);
-    setSelectedPersonalityId(mentorProfile.personalityId || 'STANDARD_ICT');
+    setRoleLock(mentorProfile.roleLock || 'AUTO');
+    setTone(resolveTone(mentorProfile));
     setMentorLanguage(mentorProfile.language || 'sv');
     setCustomButtons(mentorProfile.customButtons || defaultCustomPromptButtons);
   }, [mentorProfile]);
@@ -233,7 +234,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       ...mentorProfile,
       name: mentorName,
       title: mentorTitle,
-      personalityId: selectedPersonalityId,
+      roleLock,
+      tone,
       language: mentorLanguage,
       customButtons: customButtons,
     });
@@ -578,72 +580,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
 
-            {/* PERSONALITY GALLERY SELECTOR */}
+            {/* MENTOR TEAM: who leads + tone */}
             <div className="bg-slate-800/50 p-4 rounded-2xl border border-slate-700/80 space-y-3">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <div>
-                  <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-400" />
-                    Välj Mentorspersonlighet & Tonfall
-                  </h3>
-                  <p className="text-slate-400 text-xs mt-0.5">
-                    Välj bland 12 unika personligheter skräddarsydda för trading, från den autentiska Michael ICT till Lumi, Sophia och degen-legendaren Retail Rick.
-                  </p>
-                </div>
-                <span className="px-2.5 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold text-[11px] rounded-lg">
-                  12 Personligheter Tillgängliga
-                </span>
+              <div>
+                <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-400" />
+                  Mentorteam
+                </h3>
+                <p className="text-slate-400 text-xs mt-0.5">
+                  Fyra specialister med egna uppdrag, fakta och regler. Strategen tar HTF och DOL, Exekutören tar entries, Riskchefen sköter kontoskyddet och Coachen beslut och psykologi.
+                </p>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2">
-                {MENTOR_PERSONALITIES.map((p) => {
-                  const isSelected = selectedPersonalityId === p.id;
-                  return (
-                    <div
-                      key={p.id}
-                      onClick={() => {
-                        setSelectedPersonalityId(p.id);
-                        setMentorName(p.name);
-                        setMentorTitle(p.title);
-                      }}
-                      className={`p-3 rounded-xl border text-left cursor-pointer transition relative flex flex-col justify-between ${
-                        isSelected
-                          ? `${p.accentColor} shadow-lg ring-2 ring-amber-400/60`
-                          : 'bg-slate-900 border-slate-700/80 text-slate-300 hover:border-slate-500 hover:bg-slate-800/80'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span className="text-2xl">{p.icon}</span>
-                          <span className={`px-2 py-0.5 rounded-md text-[9px] font-bold border ${p.accentColor}`}>
-                            {p.badge}
-                          </span>
-                        </div>
-                        <h4 className="font-bold text-white text-xs mb-0.5">{p.name}</h4>
-                        <p className="text-[10px] text-slate-400 leading-tight mb-2 truncate">{p.title}</p>
-                        <p className="text-[10px] text-slate-300 italic line-clamp-2 bg-slate-950/50 p-1.5 rounded border border-slate-800/60">
-                          "{p.tagline}"
-                        </p>
-                      </div>
-
-                      <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between">
-                        <span className="text-[10px] text-slate-400">
-                          {isSelected ? 'Aktiv val' : 'Klicka för att välja'}
-                        </span>
-                        {isSelected ? (
-                          <span className="text-emerald-400 font-bold text-[10px] flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Vald
-                          </span>
-                        ) : (
-                          <span className="text-cyan-400 hover:underline text-[10px] font-semibold">
-                            Välj
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <MentorTeamPicker
+                roleLock={roleLock}
+                tone={tone}
+                onChange={(next) => {
+                  setRoleLock(next.roleLock);
+                  setTone(next.tone);
+                }}
+              />
             </div>
 
             <div className="bg-slate-800/50 p-4 rounded-2xl border border-slate-700/80 space-y-3">
@@ -653,7 +608,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </h3>
 
               <p className="text-slate-400 leading-relaxed">
-                Du kan finslipa namnet och titeln manuellt eller använda det valda personlighetsnamnet ovan.
+                Namnet används i chatten. Rollen som leder visas på varje svar.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
@@ -663,7 +618,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="text"
                     value={mentorName}
                     onChange={(e) => setMentorName(e.target.value)}
-                    placeholder="t.ex. ICT Mentor Michael"
+                    placeholder="t.ex. ICT Mentor"
                     className="w-full bg-slate-900 border border-slate-700 text-white font-bold text-sm rounded-xl p-2.5 focus:border-cyan-500 focus:outline-none"
                     required
                   />

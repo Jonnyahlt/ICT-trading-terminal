@@ -104,7 +104,7 @@ ${chartRule}
 - Upprepa inte användarens fråga, inte regler du redan sagt i denna konversation, och inte samma råd som i dina senaste svar.
 - Inga allmänna disclaimers eller "kom ihåg att trading är riskabelt".
 - Avsluta inte med en motfråga om du inte verkligen behöver ett svar för att kunna hjälpa.
-- Personligheten styr tonen, aldrig längden: svarsläget ovan bestämmer längden.
+- Tonen styr hur du låter, aldrig längden: svarsläget ovan bestämmer längden.
 `;
 }
 
@@ -129,6 +129,17 @@ export interface RiskSnapshot {
   worstPattern?: string;
 }
 
+/** Reasons the user should not take more trades today (empty when none). */
+export function riskVetoReasons(r: RiskSnapshot | undefined): string[] {
+  if (!r) return [];
+  const pnl = typeof r.todayPnl === 'number' ? Math.round(r.todayPnl) : undefined;
+  const vetoes: string[] = [];
+  if (r.dailyLossLimit && pnl !== undefined && pnl <= -Math.abs(r.dailyLossLimit)) vetoes.push(`dagens förlust (${pnl} $) har nått förlustgränsen`);
+  if (r.maxTradesPerDay && r.tradesToday !== undefined && r.tradesToday >= r.maxTradesPerDay) vetoes.push(`max antal trades idag (${r.maxTradesPerDay}) är nått`);
+  if ((r.tiltScore ?? 0) >= 70) vetoes.push(`tilt-index är kritiskt (${r.tiltScore}/100)`);
+  return vetoes;
+}
+
 /** Facts about the user's own trading for the prompt, plus a hard risk veto when limits are hit. */
 export function riskContextBlock(r: RiskSnapshot | undefined): string {
   if (!r) return '';
@@ -145,10 +156,7 @@ export function riskContextBlock(r: RiskSnapshot | undefined): string {
   if (r.bestSetup) lines.push(`Bästa setup enligt journalen: ${r.bestSetup}`);
   if (r.worstPattern) lines.push(`Största läckan enligt journalen: ${r.worstPattern}`);
 
-  const vetoes: string[] = [];
-  if (r.dailyLossLimit && r.todayPnl !== undefined && r.todayPnl <= -Math.abs(r.dailyLossLimit)) vetoes.push(`dagens förlust (${n(r.todayPnl, 0)} $) har nått förlustgränsen`);
-  if (r.maxTradesPerDay && r.tradesToday !== undefined && r.tradesToday >= r.maxTradesPerDay) vetoes.push(`max antal trades idag (${r.maxTradesPerDay}) är nått`);
-  if ((r.tiltScore ?? 0) >= 70) vetoes.push(`tilt-index är kritiskt (${r.tiltScore}/100)`);
+  const vetoes = riskVetoReasons(r);
 
   let block = `\n[RISK & STATISTIK – användarens egna verkliga siffror, använd dem i stället för allmänna råd. Räkna aldrig med siffror som inte står här.]\n${lines.map((l) => `- ${l}`).join('\n')}\n`;
   if (vetoes.length) {

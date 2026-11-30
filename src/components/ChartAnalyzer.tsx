@@ -15,6 +15,7 @@ interface ChartAnalyzerProps {
   onOpenPreSession?: () => void;
   /** The user's real risk state and journal stats (see buildRiskSnapshot). */
   riskSnapshot?: Record<string, unknown>;
+  mentorTone?: string;
 }
 
 export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
@@ -26,6 +27,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
   onTriggerMindsetCheck,
   onOpenPreSession,
   riskSnapshot,
+  mentorTone,
 }) => {
   const [analysisType, setAnalysisType] = useState<'SINGLE' | 'CROSS'>('SINGLE');
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -76,6 +78,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
         userApiKey: userApiSettings?.userApiKey,
         userId: currentUser?.uid || undefined,
         riskSnapshot,
+        tone: mentorTone,
       });
 
       if (response.status === 403) {

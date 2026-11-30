@@ -13,6 +13,7 @@ interface WeeklyReviewProps {
   currentUser?: User | null;
   onOpenSettings?: () => void;
   onUpdateUserApiSettings?: (settings: UserApiSettings) => void;
+  mentorTone?: string;
 }
 
 export const WeeklyReview: React.FC<WeeklyReviewProps> = ({
@@ -23,6 +24,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = ({
   currentUser,
   onOpenSettings,
   onUpdateUserApiSettings,
+  mentorTone,
 }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [activeReport, setActiveReport] = useState<WeeklyReport | null>(reports[0] || null);
@@ -40,6 +42,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = ({
         metrics: currentMetrics,
         userApiKey: userApiSettings?.userApiKey,
         userId: currentUser?.uid || undefined,
+        tone: mentorTone,
       });
 
       if (response.status === 403) {

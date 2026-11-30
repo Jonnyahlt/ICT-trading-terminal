@@ -3,11 +3,11 @@ import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
 import dotenv from 'dotenv';
-import { getPersonalityById } from './src/data/mentorPersonalities';
+import { pickRole, resolveTone, teamPrompt, getRole, type MentorRoleChoice } from './src/data/mentorTeam';
 import { resolveAccess, AccessError } from './server/access';
 import { getCalendar, calendarContextForPrompt } from './server/calendar';
 import { getCurrentKillZoneInfo } from './src/utils/ictUtils';
-import { detectResponseMode, modeInstructions, riskContextBlock } from './server/responseMode';
+import { detectResponseMode, modeInstructions, riskContextBlock, riskVetoReasons } from './server/responseMode';
 
 dotenv.config();
 
@@ -293,40 +293,21 @@ app.post('/api/chat', async (req, res) => {
       userTradeContext,
       imageBase64,
       mentorName,
-      mentorTitle,
-      personalityId,
-      personalitySystemInstruction,
+      personalityId, // legacy: mapped to a tone for users who picked a personality before
+      tone,
+      roleLock,
       coreSources,
       sources, // session sources
       mentorMemories,
       language,
+      responseMode: userLengthChoice,
+      riskSnapshot,
     } = req.body;
 
-    const chosenPersonality = getPersonalityById(personalityId);
-    const partnerName = mentorName || chosenPersonality.name;
-    const partnerTitle = mentorTitle || chosenPersonality.title;
+    const partnerName = mentorName || 'ICT Mentor';
     const reqLang = language || 'sv';
 
-    let customSystemInstruction = ICT_MENTOR_SYSTEM_INSTRUCTION + (await buildLiveMarketContext());
-    
-    // Inject personality prompt addon
-    if (personalitySystemInstruction) {
-      customSystemInstruction += `\n\n${personalitySystemInstruction}\n`;
-    } else if (chosenPersonality?.systemInstructionAddon) {
-      customSystemInstruction += `\n\n${chosenPersonality.systemInstructionAddon}\n`;
-    }
-
-    customSystemInstruction += `\n\n- DITT NAMN OCH IDENTITET: Du heter "${partnerName}" (${partnerTitle}). Användaren har valt denna personlighet för sin tradingmentor.\n`;
-
-    if (reqLang === 'en') {
-      customSystemInstruction += `\n- LANGUAGE MANDATE: The user has chosen ENGLISH as their preferred language. You MUST answer and communicate entirely in clear, professional ENGLISH. Keep standard ICT terms (FVG, Order Block, Liquidity Sweep, SMT, Displacement, OTE) as standard.\n`;
-    } else {
-      customSystemInstruction += `\n- LANGUAGE MANDATE: Svara på svenska. Håll etablerade ICT-begrepp på engelska.\n`;
-    }
-
-    // Response mode (length/format) and the user's real risk facts. Added last so
-    // they override personality tone when it comes to length and risk.
-    const { responseMode: userLengthChoice, riskSnapshot } = req.body;
+    // 1) Situation: how long/what format (response mode), and whether risk limits are hit.
     const lastUserText = [...(Array.isArray(messages) ? messages : [])].reverse().find((m: any) => m?.sender === 'user')?.text || '';
     const chatImageCount = Array.isArray(req.body.imagesBase64) ? req.body.imagesBase64.length : req.body.imageBase64 ? 1 : 0;
     const { mode, reason } = detectResponseMode({
@@ -335,6 +316,23 @@ app.post('/api/chat', async (req, res) => {
       killZoneActive: getCurrentKillZoneInfo().isKillZoneActive,
       userChoice: userLengthChoice,
     });
+    const riskVeto = riskVetoReasons(riskSnapshot).length > 0;
+
+    // 2) Who leads (role) and how it sounds (tone).
+    const leadRole = pickRole(mode, { riskVeto, lock: roleLock as MentorRoleChoice, text: lastUserText });
+    const chosenTone = resolveTone({ tone, personalityId });
+
+    let customSystemInstruction = ICT_MENTOR_SYSTEM_INSTRUCTION + (await buildLiveMarketContext());
+    customSystemInstruction += teamPrompt(leadRole, chosenTone);
+    customSystemInstruction += `\n- DITT NAMN: Du heter "${partnerName}". Du är ett mentorteam; rollen ovan leder detta svar. Skriv inte ut rollnamnet, appen visar det.\n`;
+
+    if (reqLang === 'en') {
+      customSystemInstruction += `\n- LANGUAGE MANDATE: The user has chosen ENGLISH as their preferred language. You MUST answer and communicate entirely in clear, professional ENGLISH. Keep standard ICT terms (FVG, Order Block, Liquidity Sweep, SMT, Displacement, OTE) as standard.\n`;
+    } else {
+      customSystemInstruction += `\n- LANGUAGE MANDATE: Svara på svenska. Håll etablerade ICT-begrepp på engelska.\n`;
+    }
+
+    // 3) The user's real numbers and the answer format come last so they win.
     customSystemInstruction += riskContextBlock(riskSnapshot);
     customSystemInstruction += modeInstructions(mode, reason);
 
@@ -471,6 +469,7 @@ app.post('/api/chat', async (req, res) => {
     res.json({
       text: response.text,
       responseMode: mode,
+      role: leadRole ? getRole(leadRole).id : chatImageCount > 0 ? 'CHART' : 'STRATEGIST',
       keyType,
       freeQueriesRemaining,
     });
@@ -662,6 +661,11 @@ Svara i strikt JSON-format med följande struktur:
         systemInstruction:
           ICT_MENTOR_SYSTEM_INSTRUCTION +
           (await buildLiveMarketContext(currenciesForSymbol(symbol, symbolB))) +
+          // Low timeframe → Exekutören leads, otherwise Strategen. A risk veto hands it to Riskchefen.
+          teamPrompt(
+            riskVetoReasons(req.body.riskSnapshot).length > 0 ? 'RISK' : isLtf || /^15m$/i.test(String(timeframe || '').trim()) ? 'EXECUTOR' : 'STRATEGIST',
+            resolveTone({ tone: req.body.tone, personalityId: req.body.personalityId }),
+          ) +
           riskContextBlock(req.body.riskSnapshot),
         responseMimeType: 'application/json',
       },
@@ -715,7 +719,7 @@ Svara i strikt JSON-format:
       model: 'gemini-3.6-flash',
       contents: promptText,
       config: {
-        systemInstruction: ICT_MENTOR_SYSTEM_INSTRUCTION + getCurrentTradingTimeContext(),
+        systemInstruction: ICT_MENTOR_SYSTEM_INSTRUCTION + getCurrentTradingTimeContext() + teamPrompt('COACH', resolveTone({ tone: req.body.tone, personalityId: req.body.personalityId })),
         responseMimeType: 'application/json',
       },
     });

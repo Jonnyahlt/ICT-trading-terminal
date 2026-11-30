@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChatMessage, RiskSettings, SourceItem, SourceType, MentorProfile } from '../types';
 import { defaultCustomPromptButtons } from '../utils/storage';
-import { MENTOR_PERSONALITIES, getPersonalityById } from '../data/mentorPersonalities';
+import { getRole, getTone, resolveTone, MentorRoleChoice, MentorRoleId } from '../data/mentorTeam';
+import { MentorTeamPicker } from './MentorTeamPicker';
 import { AddSourceModal } from './AddSourceModal';
 import {
   Send,
@@ -80,9 +81,13 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const activePersonality = getPersonalityById(mentorProfile?.personalityId);
-  const partnerName = mentorProfile?.name || activePersonality.name;
-  const partnerTitle = mentorProfile?.title || activePersonality.title;
+  const activeTone = getTone(resolveTone(mentorProfile));
+  const roleLock: MentorRoleChoice = mentorProfile?.roleLock || 'AUTO';
+  const lockedRole = roleLock !== 'AUTO' ? getRole(roleLock) : null;
+  const partnerName = mentorProfile?.name || 'ICT Mentor';
+  const partnerTitle = lockedRole
+    ? `${lockedRole.name} leder alltid · ${lockedRole.short}`
+    : 'Mentorteam på Auto: Strategen, Exekutören, Riskchefen och Coachen tar över efter läget';
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -279,15 +284,15 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
       <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-3.5 mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xl shrink-0">
         <div className="flex items-center space-x-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/20 shrink-0">
-            <span className="text-xl">{activePersonality.icon}</span>
+            <span className="text-xl">{lockedRole ? lockedRole.icon : '⚙️'}</span>
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-base font-bold text-white flex items-center gap-1.5">
                 {partnerName}
               </h2>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${activePersonality.accentColor}`}>
-                {activePersonality.badge}
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/60 text-amber-300 bg-amber-950/40">
+                {lockedRole ? lockedRole.name : 'Auto'} · {activeTone.name}
               </span>
               <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
             </div>
@@ -310,8 +315,8 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
                 : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
             }`}
           >
-            <span>🎭</span>
-            <span>Byt Personlighet</span>
+            <span>👥</span>
+            <span>Mentorteam</span>
             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showPersonalityPicker ? 'rotate-180' : ''}`} />
           </button>
 
@@ -354,7 +359,7 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
             <span className="font-bold text-amber-300 text-sm flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-400" />
-              Välj Mentorns Personlighet & Tonfall (12 Stilar)
+              Mentorteam
             </span>
             <button
               onClick={() => setShowPersonalityPicker(false)}
@@ -364,58 +369,16 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
             </button>
           </div>
 
-          <p className="text-slate-300 text-xs">
-            Skifta mentorns personlighet direkt i chatten! Välj vem som ska utvärdera dina grafer, besvara dina frågor och ge dig feedback.
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-2.5 pt-1">
-            {MENTOR_PERSONALITIES.map((p) => {
-              const isSelected = (mentorProfile?.personalityId || 'STANDARD_ICT') === p.id;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    if (onUpdateMentorProfile && mentorProfile) {
-                      onUpdateMentorProfile({
-                        ...mentorProfile,
-                        personalityId: p.id,
-                        name: p.name,
-                        title: p.title,
-                      });
-                    }
-                    setShowPersonalityPicker(false);
-                    showToast(`✓ Personlighet ändrad till: ${p.name}`);
-                  }}
-                  className={`p-3 rounded-xl border text-left transition relative flex flex-col justify-between ${
-                    isSelected
-                      ? `${p.accentColor} shadow-lg shadow-black/50 ring-2 ring-amber-400/50`
-                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:bg-slate-900'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-lg">{p.icon}</span>
-                      <span className={`px-2 py-0.5 rounded-md text-[9px] font-bold border ${p.accentColor}`}>
-                        {p.badge}
-                      </span>
-                    </div>
-                    <div className="font-bold text-white text-xs mb-0.5">{p.name}</div>
-                    <div className="text-[10px] text-slate-400 leading-tight mb-2 truncate">{p.title}</div>
-                    <p className="text-[10px] text-slate-300 italic line-clamp-2 bg-slate-900/60 p-1.5 rounded border border-slate-800/80">
-                      "{p.tagline}"
-                    </p>
-                  </div>
-
-                  {isSelected && (
-                    <div className="mt-2 text-[10px] font-bold text-amber-300 flex items-center gap-1 justify-end">
-                      <CheckCircle2 className="w-3 h-3 text-amber-400" /> Aktiv Personlighet
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          <MentorTeamPicker
+            roleLock={roleLock}
+            tone={resolveTone(mentorProfile)}
+            onChange={(next) => {
+              if (onUpdateMentorProfile && mentorProfile) {
+                onUpdateMentorProfile({ ...mentorProfile, roleLock: next.roleLock, tone: next.tone });
+              }
+              showToast(`✓ ${next.roleLock === 'AUTO' ? 'Auto' : getRole(next.roleLock).name} · ${getTone(next.tone).name}`);
+            }}
+          />
         </div>
       )}
 
@@ -635,7 +598,19 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
                     <BookOpen className="w-3 h-3 text-cyan-400" />
                     <span>📌 Spara till Kunskapsbanken</span>
                   </button>
-                  <span className="text-[10px] text-slate-500 font-mono">{msg.timestamp}</span>
+                  <span className="flex items-center gap-2">
+                    {msg.mentorRole && (
+                      <span
+                        className="px-1.5 py-0.5 rounded border border-slate-700 bg-slate-900 text-[10px] text-slate-300"
+                        title="Vilken roll i mentorteamet som ledde svaret"
+                      >
+                        {msg.mentorRole === 'CHART'
+                          ? '🎯🧭 Efter grafens tidsram'
+                          : `${getRole(msg.mentorRole as MentorRoleId).icon} ${getRole(msg.mentorRole as MentorRoleId).name}`}
+                      </span>
+                    )}
+                    <span className="text-[10px] text-slate-500 font-mono">{msg.timestamp}</span>
+                  </span>
                 </div>
               ) : (
                 <div className="text-[10px] mt-1.5 text-right text-cyan-200 font-mono">

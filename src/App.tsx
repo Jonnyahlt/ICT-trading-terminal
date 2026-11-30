@@ -24,6 +24,7 @@ import { getCurrentKillZoneInfo, calculateTradeMetrics, buildRiskSnapshot } from
 import { auth, onAuthStateChanged, User } from './firebase';
 import { loadUserDataFromCloud, syncUserDataToCloud, loadMyAccessFromCloud } from './utils/firebaseSync';
 import { postApi } from './utils/apiClient';
+import { resolveTone } from './data/mentorTeam';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>('chat');
@@ -461,8 +462,9 @@ export default function App() {
         imagesBase64: imagesArray,
         imageBase64: imagesArray?.[0],
         mentorName: mentorProfile.name,
-        mentorTitle: mentorProfile.title,
-        personalityId: mentorProfile.personalityId || 'STANDARD_ICT',
+        personalityId: mentorProfile.personalityId,
+        tone: resolveTone(mentorProfile),
+        roleLock: mentorProfile.roleLock || 'AUTO',
         coreSources: mentorProfile.coreSources.filter((s) => s.isActive),
         sources: activeSources,
         mentorMemories: mentorProfile.memories,
@@ -519,6 +521,8 @@ export default function App() {
         sender: 'assistant',
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         text: data.text || 'Jag ber om ursäkt, jag kunde inte tolka frågan just nu.',
+        mentorRole: data.role,
+        responseMode: data.responseMode,
       };
 
       setChatMessages((prev) => [...prev, aiMsg]);
@@ -663,6 +667,7 @@ export default function App() {
             onTriggerMindsetCheck={handleTriggerMindsetCheck}
             onOpenPreSession={() => setIsPreSessionModalOpen(true)}
             riskSnapshot={buildRiskSnapshot(trades, riskSettings, accounts.find((a) => a.id === activeAccountId)?.balance)}
+            mentorTone={resolveTone(mentorProfile)}
           />
         )}
 
@@ -690,6 +695,7 @@ export default function App() {
 
         {activeTab === 'weekly' && (
           <WeeklyReview
+            mentorTone={resolveTone(mentorProfile)}
             trades={trades}
             reports={weeklyReports}
             onSaveReport={handleSaveWeeklyReport}
