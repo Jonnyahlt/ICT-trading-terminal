@@ -3,6 +3,7 @@ import { Trade, WeeklyReport, UserApiSettings } from '../types';
 import { User } from '../firebase';
 import { calculateTradeMetrics } from '../utils/ictUtils';
 import { Award, Sparkles, CheckCircle, AlertTriangle, Target, Loader2, Calendar, TrendingUp, ShieldCheck, Key } from 'lucide-react';
+import { postApi } from '../utils/apiClient';
 
 interface WeeklyReviewProps {
   trades: Trade[];
@@ -34,18 +35,11 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = ({
     setErrorMsg(null);
 
     try {
-      const response = await fetch('/api/weekly-review', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          trades: trades.slice(0, 15), // send recent trades
-          metrics: currentMetrics,
-          userApiKey: userApiSettings?.userApiKey,
-          userEmail: currentUser?.email || undefined,
-          userId: currentUser?.uid || undefined,
-          grantedHostApiKeyAccess: userApiSettings?.grantedHostApiKeyAccess,
-          freeQueriesUsed: userApiSettings?.freeQueriesUsed || 0,
-        }),
+      const response = await postApi('/api/weekly-review', {
+        trades: trades.slice(0, 15), // send recent trades
+        metrics: currentMetrics,
+        userApiKey: userApiSettings?.userApiKey,
+        userId: currentUser?.uid || undefined,
       });
 
       if (response.status === 403) {
@@ -55,6 +49,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = ({
           setIsLoading(false);
           return;
         }
+        throw new Error(errData.error || errData.message || 'Åtkomst nekad.');
       }
 
       if (!response.ok) {

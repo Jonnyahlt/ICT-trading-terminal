@@ -81,14 +81,14 @@ export const Header: React.FC<HeaderProps> = ({
               <h1 className="text-base sm:text-lg font-black text-white tracking-tight group-hover:text-cyan-300 transition">
                 ICT <span className="text-cyan-400">Trading Partner</span>
               </h1>
-              <span className="px-2 py-0.5 text-[10px] font-bold bg-cyan-950 text-cyan-300 border border-cyan-800/80 rounded-full flex items-center gap-1">
+              <span className="px-2 py-0.5 text-[10px] font-bold bg-cyan-950 text-cyan-300 border border-cyan-800/80 rounded-full hidden xl:flex items-center gap-1">
                 <Sparkles className="w-2.5 h-2.5 text-cyan-400" /> AI Mentor
               </span>
             </div>
           </div>
 
           {/* RIGHT: Controls & Settings Buttons */}
-          <div className="flex items-center gap-1.5 sm:gap-2 text-xs shrink-0">
+          <div className="flex items-center justify-end flex-wrap gap-1.5 sm:gap-2 text-xs min-w-0">
             {/* Account Selector & Balance */}
             {activeAccount && (
               <button

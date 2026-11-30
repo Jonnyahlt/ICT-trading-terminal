@@ -19,6 +19,7 @@ import {
   Key,
   ExternalLink,
 } from 'lucide-react';
+import { postApi } from '../utils/apiClient';
 
 interface AutoImportTradesModalProps {
   isOpen: boolean;
@@ -143,19 +144,16 @@ export const AutoImportTradesModal: React.FC<AutoImportTradesModalProps> = ({
 
     try {
       const apiKey = inlineApiKey.trim() || (typeof window !== 'undefined' ? localStorage.getItem('gemini_api_key') || '' : '');
-      const response = await fetch('/api/parse-trades-from-image', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-gemini-key': apiKey,
-        },
-        body: JSON.stringify({
+      const response = await postApi(
+        '/api/parse-trades-from-image',
+        {
           imagesBase64: images,
           userNotes,
           timezoneMode,
           userApiKey: apiKey,
-        }),
-      });
+        },
+        apiKey ? { 'x-gemini-key': apiKey } : {},
+      );
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));

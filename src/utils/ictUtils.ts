@@ -92,7 +92,7 @@ export function detectBehavioralPatterns(trades: Trade[]): BehavioralPattern[] {
         title: '⚠️ Läckage utanför Kill Zones',
         description: `Du har ${outsideKillZone.length} trades utanför godkända ICT Kill Zones med ${outsideWR}% winrate.`,
         impact: `${outsidePnL < 0 ? outsidePnL.toLocaleString() + ' $' : outsideWR + '% WR'}`,
-        actionItem: 'Trada enbart under London Open (08-11 CET) eller NY Silver Bullet (13-16 CET).',
+        actionItem: `Trada enbart inom Kill Zones: London Open (${formatNyWindow(ICT_KILL_ZONES[1])}) eller NY AM (${formatNyWindow(ICT_KILL_ZONES[2])}).`,
       });
     }
   }
@@ -165,8 +165,84 @@ export function detectBehavioralPatterns(trades: Trade[]): BehavioralPattern[] {
   return patterns;
 }
 
-export function getCurrentKillZoneInfo(): {
+// ── ICT time engine ───────────────────────────────────────────
+// ICT defines every window in New York local time. We compute everything in
+// America/New_York and only translate to the viewer's Swedish time for display,
+// so the windows stay correct for users outside Sweden and during the weeks
+// each spring/autumn when the US and EU change clocks on different dates.
+
+const NY_TZ = 'America/New_York';
+const LOCAL_TZ = 'Europe/Stockholm';
+
+interface Window {
+  name: string;
+  start: number; // minutes after NY midnight
+  end: number;
+}
+
+const hm = (h: number, m = 0) => h * 60 + m;
+
+export const ICT_KILL_ZONES: (Window & { zone: KillZoneType })[] = [
+  { name: 'Asia', start: hm(20), end: hm(24), zone: 'Asia Session (20-00 EST / 02-06 CET)' },
+  { name: 'London Open', start: hm(2), end: hm(5), zone: 'London Open (02-05 EST / 08-11 CET)' },
+  // Indices NY AM Kill Zone starts with the 08:30 news, as in the mentor's rules.
+  // (The KillZoneType id below is kept unchanged so existing journal entries still match.)
+  { name: 'NY AM', start: hm(8, 30), end: hm(11), zone: 'NY AM Session (09:30-11 EST / 15:30-17 CET)' },
+  { name: 'NY PM', start: hm(13, 30), end: hm(16), zone: 'NY PM Session (13:30-16 EST / 19:30-22 CET)' },
+];
+
+export const ICT_SILVER_BULLETS: Window[] = [
+  { name: 'London Silver Bullet', start: hm(3), end: hm(4) },
+  { name: 'NY AM Silver Bullet', start: hm(10), end: hm(11) },
+  { name: 'NY PM Silver Bullet', start: hm(14), end: hm(15) },
+];
+
+export const ICT_MACROS: Window[] = [
+  { name: 'London Macro 1', start: hm(2, 33), end: hm(3) },
+  { name: 'London Macro 2', start: hm(4, 3), end: hm(4, 30) },
+  { name: 'NY AM Macro 1', start: hm(8, 50), end: hm(9, 10) },
+  { name: 'NY AM Macro 2', start: hm(9, 50), end: hm(10, 10) },
+  { name: 'NY AM Macro 3', start: hm(10, 50), end: hm(11, 10) },
+  { name: 'NY Lunch Macro', start: hm(11, 50), end: hm(12, 10) },
+  { name: 'NY PM Macro', start: hm(13, 10), end: hm(13, 40) },
+  { name: 'NY Last Hour Macro', start: hm(15, 15), end: hm(15, 45) },
+];
+
+function minutesInZone(date: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date);
+  const h = Number(parts.find((p) => p.type === 'hour')?.value ?? 0);
+  const m = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+  return h * 60 + m;
+}
+
+function zoneAbbrev(date: Date, timeZone: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'short' }).formatToParts(date).find((p) => p.type === 'timeZoneName')?.value ?? '';
+}
+
+const fmtMin = (min: number) => {
+  const v = ((min % 1440) + 1440) % 1440;
+  return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
+};
+
+/** Minutes the viewer's Swedish clock is ahead of New York right now (normally 360, 300 in DST gap weeks). */
+export function getNyToLocalOffsetMinutes(now: Date = new Date()): number {
+  return (((minutesInZone(now, LOCAL_TZ) - minutesInZone(now, NY_TZ)) % 1440) + 1440) % 1440;
+}
+
+/** "08:30–11:00 EST / 14:30–17:00 CET" for a window given in NY minutes. */
+export function formatNyWindow(w: { start: number; end: number }, now: Date = new Date()): string {
+  const off = getNyToLocalOffsetMinutes(now);
+  const ny = zoneAbbrev(now, NY_TZ, 'en-US');
+  const local = zoneAbbrev(now, LOCAL_TZ, 'sv-SE');
+  return `${fmtMin(w.start)}–${fmtMin(w.end)} ${ny} / ${fmtMin(w.start + off)}–${fmtMin(w.end + off)} ${local}`;
+}
+
+const inWindow = (min: number, w: { start: number; end: number }) => min >= w.start && min < w.end;
+
+export function getCurrentKillZoneInfo(now: Date = new Date()): {
   activeZone: KillZoneType | string;
+  /** Human-readable label with correct NY and Swedish times, for display and AI context. */
+  activeZoneLabel: string;
   statusText: string;
   timeEst: string;
   timeCet: string;
@@ -174,91 +250,21 @@ export function getCurrentKillZoneInfo(): {
   activeMacro: string | null;
   activeSilverBullet: string | null;
 } {
-  const now = new Date();
+  const nyMin = minutesInZone(now, NY_TZ);
+  const localMin = minutesInZone(now, LOCAL_TZ);
+  const timeEst = `${fmtMin(nyMin)} ${zoneAbbrev(now, NY_TZ, 'en-US')}`;
+  const timeCet = `${fmtMin(localMin)} ${zoneAbbrev(now, LOCAL_TZ, 'sv-SE')}`;
 
-  // Get hours and minutes in Stockholm/CET
-  const cetHours = now.getHours();
-  const cetMinutes = now.getMinutes();
+  const macro = ICT_MACROS.find((w) => inWindow(nyMin, w));
+  const silverBullet = ICT_SILVER_BULLETS.find((w) => inWindow(nyMin, w));
+  const activeMacro = macro ? `${macro.name} (${formatNyWindow(macro, now)})` : null;
+  const activeSilverBullet = silverBullet ? `${silverBullet.name} (${formatNyWindow(silverBullet, now)})` : null;
 
-  const timeCet = `${String(cetHours).padStart(2, '0')}:${String(cetMinutes).padStart(2, '0')} CET`;
-
-  // EST is CET - 6 hours
-  let estHours = (cetHours - 6 + 24) % 24;
-  const timeEst = `${String(estHours).padStart(2, '0')}:${String(cetMinutes).padStart(2, '0')} EST`;
-
-  const timeValCET = cetHours + cetMinutes / 60;
-
-  // Active Macro Calculation
-  let activeMacro: string | null = null;
-  if (timeValCET >= 8.55 && timeValCET < 9.0) activeMacro = 'London Macro 1 (08:33 - 09:00 CET / 02:33 - 03:00 EST)';
-  else if (timeValCET >= 10.05 && timeValCET < 10.5) activeMacro = 'London Macro 2 (10:03 - 10:30 CET / 04:03 - 04:30 EST)';
-  else if (timeValCET >= 14.833 && timeValCET < 15.167) activeMacro = 'NY AM Macro 1 (14:50 - 15:10 CET / 08:50 - 09:10 EST)';
-  else if (timeValCET >= 15.833 && timeValCET < 16.167) activeMacro = 'NY AM Macro 2 (15:50 - 16:10 CET / 09:50 - 10:10 EST)';
-  else if (timeValCET >= 16.833 && timeValCET < 17.167) activeMacro = 'NY AM Macro 3 (16:50 - 17:10 CET / 10:50 - 11:10 EST)';
-  else if (timeValCET >= 17.833 && timeValCET < 18.167) activeMacro = 'NY Lunch Macro (17:50 - 18:10 CET / 11:50 - 12:10 EST)';
-  else if (timeValCET >= 19.167 && timeValCET < 19.667) activeMacro = 'NY PM Macro (19:10 - 19:40 CET / 13:10 - 13:40 EST)';
-  else if (timeValCET >= 21.25 && timeValCET < 21.75) activeMacro = 'NY Last Hour Macro (21:15 - 21:45 CET / 15:15 - 15:45 EST)';
-
-  // Active Silver Bullet Calculation
-  let activeSilverBullet: string | null = null;
-  if (timeValCET >= 9.0 && timeValCET < 10.0) activeSilverBullet = 'London Silver Bullet (09:00 - 10:00 CET / 03:00 - 04:00 EST)';
-  else if (timeValCET >= 16.0 && timeValCET < 17.0) activeSilverBullet = 'NY AM Silver Bullet (16:00 - 17:00 CET / 10:00 - 11:00 EST)';
-  else if (timeValCET >= 20.0 && timeValCET < 21.0) activeSilverBullet = 'NY PM Silver Bullet (20:00 - 21:00 CET / 14:00 - 15:00 EST)';
-
-  // ICT Killzones based on EST / CET alignment
-  if (timeValCET >= 8.0 && timeValCET < 11.0) {
-    return {
-      activeZone: 'London Open (02-05 EST / 08-11 CET)',
-      statusText: activeMacro
-        ? `🔥 AKTIV MACRO: ${activeMacro}! Högsta algoritmisk leverans.`
-        : activeSilverBullet
-        ? `⚡ AKTIV SILVER BULLET: ${activeSilverBullet}`
-        : '🟢 London Kill Zone Aktiv (02:00 - 05:00 EST)! Sök Liquidity sweeps och OBs.',
-      timeEst,
-      timeCet,
-      isKillZoneActive: true,
-      activeMacro,
-      activeSilverBullet,
-    };
-  } else if (timeValCET >= 15.5 && timeValCET < 17.0) {
-    return {
-      activeZone: 'NY AM Session (09:30-11 EST / 15:30-17 CET)',
-      statusText: activeMacro
-        ? `🔥 AKTIV MACRO: ${activeMacro}! Sök FVG & Re-balancing.`
-        : activeSilverBullet
-        ? `⚡ AKTIV SILVER BULLET: ${activeSilverBullet}`
-        : '🔥 NY AM Killzone Aktiv (09:30 - 11:00 EST)! Högsta volym och tydligaste PD-Arrays.',
-      timeEst,
-      timeCet,
-      isKillZoneActive: true,
-      activeMacro,
-      activeSilverBullet,
-    };
-  } else if (timeValCET >= 19.5 && timeValCET < 22.0) {
-    return {
-      activeZone: 'NY PM Session (13:30-16 EST / 19:30-22 CET)',
-      statusText: activeMacro
-        ? `🔥 AKTIV MACRO: ${activeMacro}`
-        : '🟢 NY PM Session Aktiv (13:30 - 16:00 EST). Sök efter Continuation eller Power Hour.',
-      timeEst,
-      timeCet,
-      isKillZoneActive: true,
-      activeMacro,
-      activeSilverBullet,
-    };
-  } else if (timeValCET >= 2.0 && timeValCET < 6.0) {
-    return {
-      activeZone: 'Asia Session (20-00 EST / 02-06 CET)',
-      statusText: '🌙 Asia Session Aktiv (20:00 - 00:00 EST). Sätt ut Asia High & Asia Low för London Sweep.',
-      timeEst,
-      timeCet,
-      isKillZoneActive: true,
-      activeMacro,
-      activeSilverBullet,
-    };
-  } else {
+  const kz = ICT_KILL_ZONES.find((w) => inWindow(nyMin, w));
+  if (!kz) {
     return {
       activeZone: 'Outside Kill Zone',
+      activeZoneLabel: 'Utanför Kill Zone',
       statusText: '🛑 Utanför ICT Kill Zones. Rekommendation: Avstå trading & förbered kartor.',
       timeEst,
       timeCet,
@@ -267,6 +273,28 @@ export function getCurrentKillZoneInfo(): {
       activeSilverBullet,
     };
   }
+
+  const defaultText: Record<string, string> = {
+    Asia: '🌙 Asia Session Aktiv. Sätt ut Asia High & Asia Low inför London Sweep.',
+    'London Open': '🟢 London Kill Zone Aktiv! Sök Liquidity Sweeps och OBs.',
+    'NY AM': '🔥 NY AM Kill Zone Aktiv! Högsta volym och tydligaste PD-Arrays.',
+    'NY PM': '🟢 NY PM Session Aktiv. Sök Continuation eller Power Hour.',
+  };
+
+  return {
+    activeZone: kz.zone,
+    activeZoneLabel: `${kz.name} Kill Zone (${formatNyWindow(kz, now)})`,
+    statusText: activeMacro
+      ? `🔥 AKTIV MACRO: ${activeMacro}`
+      : activeSilverBullet
+      ? `⚡ AKTIV SILVER BULLET: ${activeSilverBullet}`
+      : `${defaultText[kz.name]} (${formatNyWindow(kz, now)})`,
+    timeEst,
+    timeCet,
+    isKillZoneActive: true,
+    activeMacro,
+    activeSilverBullet,
+  };
 }
 
 export function calculatePositionSize(

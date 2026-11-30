@@ -176,7 +176,7 @@ export const initialChatMessages: ChatMessage[] = [
   {
     id: 'm1',
     sender: 'assistant',
-    timestamp: '14:15',
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     text: 'Välkommen till din ICT Trading Partner! 📈\n\nJAG ÄR REDO ATT BOLLA IDÉER OCH HÅLLA KOLL PÅ DIN DISCIPLIN.\n\n• **Dela en chart-bild** så analyserar jag FVGs, Liquidity Sweeps och Market Structure Shift åt dig.\n• **Be mig granska din handelsplan** inför NY/London Kill Zones.\n• **Bolla en tveksam setup** innan du trycker på köp/sälj.\n\nHur ser din marknadsvinkel ut för dagen?',
   },
 ];

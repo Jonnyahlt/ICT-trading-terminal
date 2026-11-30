@@ -3,6 +3,12 @@ import { Trade, ICTConcept, KillZoneType, EmotionState, TradeResult, TakeProfitL
 import { calculateTradeMetrics } from '../utils/ictUtils';
 import { Plus, Search, Filter, BookOpen, Trash2, Calendar, DollarSign, CheckCircle2, XCircle, AlertCircle, Award, Frown, Smile, Layers, Wallet, Target, ShieldAlert, Zap, Sparkles, Pencil } from 'lucide-react';
 
+// AI prices come as text like "27,150.25 - 27,160" or "ca 7 350". Take the first number.
+const parsePrice = (text: string): number => {
+  const m = String(text).replace(/(\d)[\s,](?=\d{3}\b)/g, '$1').match(/\d+(?:\.\d+)?/);
+  return m ? parseFloat(m[0]) : NaN;
+};
+
 interface TradeJournalProps {
   trades: Trade[];
   onAddTrade: (trade: Trade) => void;
@@ -52,21 +58,21 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
   const [customPnlDollar, setCustomPnlDollar] = useState<string>('');
   const [symbol, setSymbol] = useState(preFilledData?.symbol || 'NQ (Nasdaq)');
   const [type, setType] = useState<'LONG' | 'SHORT'>(preFilledData?.suggestedTrade?.type || 'LONG');
-  const [entryPrice, setEntryPrice] = useState(preFilledData?.suggestedTrade?.entryRange ? parseFloat(preFilledData.suggestedTrade.entryRange) || 20450 : 20450);
-  const [stopLoss, setStopLoss] = useState(preFilledData?.suggestedTrade?.stopLoss ? parseFloat(preFilledData.suggestedTrade.stopLoss) || 20430 : 20430);
-  const [takeProfit, setTakeProfit] = useState(preFilledData?.suggestedTrade?.takeProfit ? parseFloat(preFilledData.suggestedTrade.takeProfit) || 20500 : 20500);
+  const [entryPrice, setEntryPrice] = useState(preFilledData?.suggestedTrade?.entryRange ? parsePrice(preFilledData.suggestedTrade.entryRange) || 20450 : 20450);
+  const [stopLoss, setStopLoss] = useState(preFilledData?.suggestedTrade?.stopLoss ? parsePrice(preFilledData.suggestedTrade.stopLoss) || 20430 : 20430);
+  const [takeProfit, setTakeProfit] = useState(preFilledData?.suggestedTrade?.takeProfit ? parsePrice(preFilledData.suggestedTrade.takeProfit) || 20500 : 20500);
 
   // Multiple Take Profits state
   const [takeProfitList, setTakeProfitList] = useState<TakeProfitLevel[]>([
     {
       id: 'tp_1',
-      price: preFilledData?.suggestedTrade?.takeProfit ? parseFloat(preFilledData.suggestedTrade.takeProfit) || 20500 : 20500,
+      price: preFilledData?.suggestedTrade?.takeProfit ? parsePrice(preFilledData.suggestedTrade.takeProfit) || 20500 : 20500,
       percentage: 50,
       label: 'TP1 (Liquidity Sweep)',
     },
     {
       id: 'tp_2',
-      price: preFilledData?.suggestedTrade?.takeProfit ? (parseFloat(preFilledData.suggestedTrade.takeProfit) || 20500) + 50 : 20550,
+      price: preFilledData?.suggestedTrade?.takeProfit ? (parsePrice(preFilledData.suggestedTrade.takeProfit) || 20500) + 50 : 20550,
       percentage: 50,
       label: 'TP2 (HTF Target)',
     },
@@ -416,7 +422,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
             <option value="ALL">Alla Kill Zones</option>
             <option value="Asia Session (20-00 EST / 02-06 CET)">Asia Session (20-00 EST)</option>
             <option value="London Open (02-05 EST / 08-11 CET)">London Open (02-05 EST)</option>
-            <option value="NY AM Session (09:30-11 EST / 15:30-17 CET)">NY AM (09:30-11 EST)</option>
+            <option value="NY AM Session (09:30-11 EST / 15:30-17 CET)">NY AM (08:30-11 NY)</option>
             <option value="NY PM Session (13:30-16 EST / 19:30-22 CET)">NY PM (13:30-16 EST)</option>
             <option value="Outside Kill Zone">Utanför Kill Zone</option>
           </select>
@@ -887,7 +893,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
                   >
                     <option value="Asia Session (20-00 EST / 02-06 CET)">Asia Session (20:00 - 00:00 EST / 02:00 - 06:00 CET)</option>
                     <option value="London Open (02-05 EST / 08-11 CET)">London Open (02:00 - 05:00 EST / 08:00 - 11:00 CET)</option>
-                    <option value="NY AM Session (09:30-11 EST / 15:30-17 CET)">NY AM Session (09:30 - 11:00 EST / 15:30 - 17:00 CET)</option>
+                    <option value="NY AM Session (09:30-11 EST / 15:30-17 CET)">NY AM Session (08:30 - 11:00 NY-tid / 14:30 - 17:00 svensk tid)</option>
                     <option value="NY PM Session (13:30-16 EST / 19:30-22 CET)">NY PM Session (13:30 - 16:00 EST / 19:30 - 22:00 CET)</option>
                     <option value="Outside Kill Zone">Utanför Kill Zone</option>
                   </select>

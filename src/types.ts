@@ -154,7 +154,20 @@ export interface ChartAnalysisResult {
     stopLoss: string;
     takeProfit: string;
     estimatedRR: number;
+  } | null;
+  /** Where price is most likely drawn next, per the DOL engine in the mentor prompt. */
+  drawOnLiquidity?: {
+    primaryTarget: string;
+    targetPrice?: string;
+    whyThisTarget: string;
+    firstLikelySweep?: string;
+    alreadyTaken?: string[];
+    invalidation: string;
+    confidence: number;
+    missingConfirmation?: string;
   };
+  /** ICT_PANEL when the screenshot carried the ICT Levels Panel table. */
+  dataSource?: 'ICT_PANEL' | 'IMAGE_ONLY';
   psychologicalWarning?: string;
   fullAnalysisText: string;
 }

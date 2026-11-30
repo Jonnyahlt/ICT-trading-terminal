@@ -27,6 +27,7 @@ import {
   ChevronDown,
   Quote,
 } from 'lucide-react';
+import { MarkdownText } from './MarkdownText';
 
 interface AIPartnerChatProps {
   messages: ChatMessage[];
@@ -608,9 +609,16 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
               )}
 
               {/* Message Text with Structured Compact Line Heights */}
-              <div className="whitespace-pre-wrap leading-snug sm:leading-relaxed text-slate-100 tracking-wide font-normal">
-                {msg.text}
-              </div>
+              {msg.sender === 'assistant' ? (
+                <MarkdownText
+                  text={msg.text}
+                  className="leading-snug sm:leading-relaxed text-slate-100 tracking-wide font-normal"
+                />
+              ) : (
+                <div className="whitespace-pre-wrap leading-snug sm:leading-relaxed text-slate-100 tracking-wide font-normal">
+                  {msg.text}
+                </div>
+              )}
 
               {/* Message Footer / Timestamp */}
               {msg.sender === 'assistant' ? (

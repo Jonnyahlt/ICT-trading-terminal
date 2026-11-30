@@ -1,36 +1,84 @@
 //@version=6
-// ICT Levels Panel — skriver ut exakta ICT-nivåer i en tabell på grafen.
-// Tanken: skärmdumpen du redan laddar upp i ICT Trading Partner innehåller då
-// exakta siffror, som AI:n läser av i stället för att gissa nivåer från pixlar.
+// ICT Levels Panel v2 — exakta ICT-nivåer i en tabell på grafen, så att
+// skärmdumpen du laddar upp i ICT Trading Partner bär exakta siffror.
+// v2: tagen/otagen-status per likviditetspool, PWH/PWL, närmaste otagna
+// BSL/SSL (DOL-kandidater) samt olösta 1H- och 4H-FVG.
 indicator("ICT Levels Panel (AI-läsbar)", shorttitle = "ICT Panel", overlay = true, max_boxes_count = 60)
 
 // ── Inställningar ─────────────────────────────────────────────
 tz          = input.string("America/New_York", "Tidszon (ICT definierar allt i NY-tid)")
 showLevels  = input.bool(true, "Rita nivålinjer")
-showFvg     = input.bool(true, "Rita olösta FVG")
+showFvg     = input.bool(true, "Rita olösta FVG (grafens tidsram)")
+showHtfFvg  = input.bool(true, "Visa 1H/4H FVG i tabellen")
 minFvgTicks = input.int(4, "Min FVG-storlek (ticks)", minval = 0)
 tablePos    = input.string("Höger upp", "Tabellposition", options = ["Höger upp", "Höger ner", "Vänster upp", "Vänster ner"])
 textSize    = input.string("Normal", "Textstorlek", options = ["Liten", "Normal", "Stor"])
 
-// ── Högre tidsramar: PDH/PDL, NDOG, NWOG ──────────────────────
+// ── Högre tidsramar: PDH/PDL, PWH/PWL, NDOG, NWOG ─────────────
 [pdh, pdl, dOpen, prevDClose] = request.security(syminfo.tickerid, "D", [high[1], low[1], open, close[1]], lookahead = barmerge.lookahead_on)
-[wOpen, prevWClose] = request.security(syminfo.tickerid, "W", [open, close[1]], lookahead = barmerge.lookahead_on)
+[pwh, pwl, wOpen, prevWClose] = request.security(syminfo.tickerid, "W", [high[1], low[1], open, close[1]], lookahead = barmerge.lookahead_on)
 
-// ── Sessioner (NY-tid) ────────────────────────────────────────
+// Dagens och veckans löpande high/low (för tagen/otagen)
+var float dayHi = na
+var float dayLo = na
+var float weekHi = na
+var float weekLo = na
+if timeframe.change("D")
+    dayHi := high
+    dayLo := low
+else
+    dayHi := math.max(nz(dayHi, high), high)
+    dayLo := math.min(nz(dayLo, low), low)
+if timeframe.change("W")
+    weekHi := high
+    weekLo := low
+else
+    weekHi := math.max(nz(weekHi, high), high)
+    weekLo := math.min(nz(weekLo, low), low)
+
+pdhTaken = dayHi > pdh
+pdlTaken = dayLo < pdl
+pwhTaken = weekHi > pwh
+pwlTaken = weekLo < pwl
+
+// ── Sessioner (NY-tid) med tagen/otagen ───────────────────────
 inAsia   = not na(time(timeframe.period, "2000-2359", tz))
 inLondon = not na(time(timeframe.period, "0200-0500", tz))
 
 var float asiaH = na
 var float asiaL = na
+var bool  asiaHTaken = false
+var bool  asiaLTaken = false
 var float lonH  = na
 var float lonL  = na
+var bool  lonHTaken = false
+var bool  lonLTaken = false
 
 if inAsia
-    asiaH := inAsia[1] ? math.max(asiaH, high) : high
-    asiaL := inAsia[1] ? math.min(asiaL, low) : low
+    if not inAsia[1]
+        asiaH := high
+        asiaL := low
+        asiaHTaken := false
+        asiaLTaken := false
+    else
+        asiaH := math.max(asiaH, high)
+        asiaL := math.min(asiaL, low)
+else if not na(asiaH)
+    asiaHTaken := asiaHTaken or high > asiaH
+    asiaLTaken := asiaLTaken or low < asiaL
+
 if inLondon
-    lonH := inLondon[1] ? math.max(lonH, high) : high
-    lonL := inLondon[1] ? math.min(lonL, low) : low
+    if not inLondon[1]
+        lonH := high
+        lonL := low
+        lonHTaken := false
+        lonLTaken := false
+    else
+        lonH := math.max(lonH, high)
+        lonL := math.min(lonL, low)
+else if not na(lonH)
+    lonHTaken := lonHTaken or high > lonH
+    lonLTaken := lonLTaken or low < lonL
 
 // ── NY Midnight Open ──────────────────────────────────────────
 var float midOpen = na
@@ -47,7 +95,6 @@ type Fvg
 var array<Fvg> fvgs = array.new<Fvg>()
 minSize = minFvgTicks * syminfo.mintick
 
-// Ta bort FVG:er som fyllts helt
 if fvgs.size() > 0
     for i = fvgs.size() - 1 to 0
         f = fvgs.get(i)
@@ -57,7 +104,6 @@ if fvgs.size() > 0
                 f.bx.delete()
             fvgs.remove(i)
 
-// Nya FVG:er
 if low > high[2] and low - high[2] >= minSize
     b = showFvg ? box.new(bar_index - 2, low, bar_index, high[2], border_color = color.new(color.teal, 40), bgcolor = color.new(color.teal, 85), extend = extend.right) : na
     fvgs.push(Fvg.new(low, high[2], true, b))
@@ -65,13 +111,11 @@ if high < low[2] and low[2] - high >= minSize
     b = showFvg ? box.new(bar_index - 2, low[2], bar_index, high, border_color = color.new(color.red, 40), bgcolor = color.new(color.red, 85), extend = extend.right) : na
     fvgs.push(Fvg.new(low[2], high, false, b))
 
-// Begränsa antalet
 while fvgs.size() > 40
     old = fvgs.shift()
     if not na(old.bx)
         old.bx.delete()
 
-// Närmaste olösta bullish FVG under (eller runt) priset och bearish över
 float bullTop = na
 float bullBot = na
 float bearTop = na
@@ -86,11 +130,135 @@ for f in fvgs
             bearTop := f.top
             bearBot := f.bot
 
+// ── Olösta FVG på högre tidsram (räknas i den tidsramen) ──────
+htfNearestFvg(float minGap) =>
+    var array<float> tops  = array.new<float>()
+    var array<float> bots  = array.new<float>()
+    var array<bool>  bulls = array.new<bool>()
+    if tops.size() > 0
+        for i = tops.size() - 1 to 0
+            isBull = bulls.get(i)
+            if isBull ? low <= bots.get(i) : high >= tops.get(i)
+                tops.remove(i)
+                bots.remove(i)
+                bulls.remove(i)
+    if low > high[2] and low - high[2] >= minGap
+        tops.push(low)
+        bots.push(high[2])
+        bulls.push(true)
+    if high < low[2] and low[2] - high >= minGap
+        tops.push(low[2])
+        bots.push(high)
+        bulls.push(false)
+    while tops.size() > 60
+        tops.shift()
+        bots.shift()
+        bulls.shift()
+    float bT = na
+    float bB = na
+    float sT = na
+    float sB = na
+    if tops.size() > 0
+        for i = 0 to tops.size() - 1
+            t = tops.get(i)
+            b = bots.get(i)
+            if bulls.get(i) and b <= close
+                if na(bT) or t > bT
+                    bT := t
+                    bB := b
+            if not bulls.get(i) and t >= close
+                if na(sB) or b < sB
+                    sT := t
+                    sB := b
+    [bT, bB, sT, sB]
+
+// Otagna dagliga swing highs/lows (pivot 2/2). En pool räknas som tagen när
+// priset handlat förbi den. Returnerar närmaste över och under priset.
+htfUntakenSwings() =>
+    var array<float> highs = array.new<float>()
+    var array<float> lows  = array.new<float>()
+    ph = ta.pivothigh(high, 2, 2)
+    pl = ta.pivotlow(low, 2, 2)
+    if not na(ph)
+        highs.push(ph)
+    if not na(pl)
+        lows.push(pl)
+    if highs.size() > 0
+        for i = highs.size() - 1 to 0
+            if high > highs.get(i)
+                highs.remove(i)
+    if lows.size() > 0
+        for i = lows.size() - 1 to 0
+            if low < lows.get(i)
+                lows.remove(i)
+    while highs.size() > 50
+        highs.shift()
+    while lows.size() > 50
+        lows.shift()
+    float above = na
+    float below = na
+    for h in highs
+        if h > close and (na(above) or h < above)
+            above := h
+    for l in lows
+        if l < close and (na(below) or l > below)
+            below := l
+    [above, below]
+
+[dSwingHigh, dSwingLow] = request.security(syminfo.tickerid, "D", htfUntakenSwings())
+
+[h1BullT, h1BullB, h1BearT, h1BearB] = request.security(syminfo.tickerid, "60",  htfNearestFvg(minSize))
+[h4BullT, h4BullB, h4BearT, h4BearB] = request.security(syminfo.tickerid, "240", htfNearestFvg(minSize))
+
+// ── Närmaste OTAGNA likviditet över/under priset (DOL-kandidater) ─
+string bslName = ""
+string sslName = ""
+float bslPx = na
+float sslPx = na
+
+checkAbove(float px, bool taken, string name) =>
+    not taken and not na(px) and px > close
+
+checkBelow(float px, bool taken, string name) =>
+    not taken and not na(px) and px < close
+
+if checkAbove(pdh, pdhTaken, "PDH")
+    bslPx := pdh
+    bslName := "PDH"
+if checkAbove(pwh, pwhTaken, "PWH") and (na(bslPx) or pwh < bslPx)
+    bslPx := pwh
+    bslName := "PWH"
+if checkAbove(asiaH, asiaHTaken or inAsia, "Asia High") and (na(bslPx) or asiaH < bslPx)
+    bslPx := asiaH
+    bslName := "Asia High"
+if checkAbove(lonH, lonHTaken or inLondon, "London High") and (na(bslPx) or lonH < bslPx)
+    bslPx := lonH
+    bslName := "London High"
+if checkAbove(dSwingHigh, false, "Daily swing high") and (na(bslPx) or dSwingHigh < bslPx)
+    bslPx := dSwingHigh
+    bslName := "Daily swing high"
+
+if checkBelow(pdl, pdlTaken, "PDL")
+    sslPx := pdl
+    sslName := "PDL"
+if checkBelow(pwl, pwlTaken, "PWL") and (na(sslPx) or pwl > sslPx)
+    sslPx := pwl
+    sslName := "PWL"
+if checkBelow(asiaL, asiaLTaken or inAsia, "Asia Low") and (na(sslPx) or asiaL > sslPx)
+    sslPx := asiaL
+    sslName := "Asia Low"
+if checkBelow(lonL, lonLTaken or inLondon, "London Low") and (na(sslPx) or lonL > sslPx)
+    sslPx := lonL
+    sslName := "London Low"
+if checkBelow(dSwingLow, false, "Daily swing low") and (na(sslPx) or dSwingLow > sslPx)
+    sslPx := dSwingLow
+    sslName := "Daily swing low"
+
 // ── Premium / Discount mot gårdagens range ────────────────────
 eq   = (pdh + pdl) / 2
 zone = close > eq ? "PREMIUM" : "DISCOUNT"
 
-// ── Plottar (syns även i Data Window och kan läsas maskinellt) ─
+// ── Plottar (Data Window + maskinläsbara) ─────────────────────
 lvlDisp = showLevels ? display.all : display.data_window
 plot(pdh,     "PDH",           color.new(color.orange, 0),  1, plot.style_linebr, display = lvlDisp)
 plot(pdl,     "PDL",           color.new(color.orange, 0),  1, plot.style_linebr, display = lvlDisp)
@@ -99,11 +267,27 @@ plot(asiaL,   "Asia Low",      color.new(color.purple, 0),  1, plot.style_linebr
 plot(lonH,    "London High",   color.new(color.blue, 0),    1, plot.style_linebr, display = lvlDisp)
 plot(lonL,    "London Low",    color.new(color.blue, 0),    1, plot.style_linebr, display = lvlDisp)
 plot(midOpen, "Midnight Open", color.new(color.gray, 0),    1, plot.style_linebr, display = lvlDisp)
-plot(eq,      "PD EQ",         color.new(color.silver, 50), 1, plot.style_linebr, display = display.data_window)
+plot(pwh,     "PWH",           color.new(color.yellow, 0),  2, plot.style_linebr, display = lvlDisp)
+plot(pwl,     "PWL",           color.new(color.yellow, 0),  2, plot.style_linebr, display = lvlDisp)
+plot(eq,      "PD EQ",         display = display.data_window)
 plot(bullTop, "Bull FVG Top",  display = display.data_window)
 plot(bullBot, "Bull FVG Bot",  display = display.data_window)
 plot(bearTop, "Bear FVG Top",  display = display.data_window)
 plot(bearBot, "Bear FVG Bot",  display = display.data_window)
+plot(h1BullT, "1H Bull FVG Top", display = display.data_window)
+plot(h1BearB, "1H Bear FVG Bot", display = display.data_window)
+plot(h4BullT, "4H Bull FVG Top", display = display.data_window)
+plot(h4BearB, "4H Bear FVG Bot", display = display.data_window)
+plot(bslPx,   "Närmaste otagna BSL", display = display.data_window)
+plot(sslPx,   "Närmaste otagna SSL", display = display.data_window)
+plot(dSwingHigh, "Otagen daily swing high", display = display.data_window)
+plot(dSwingLow,  "Otagen daily swing low",  display = display.data_window)
+plot(pdhTaken ? 1 : 0, "PDH tagen", display = display.data_window)
+plot(pdlTaken ? 1 : 0, "PDL tagen", display = display.data_window)
+plot(asiaHTaken ? 1 : 0, "Asia High tagen", display = display.data_window)
+plot(asiaLTaken ? 1 : 0, "Asia Low tagen", display = display.data_window)
+plot(lonHTaken ? 1 : 0, "London High tagen", display = display.data_window)
+plot(lonLTaken ? 1 : 0, "London Low tagen", display = display.data_window)
 
 // ── Tabellen som AI:n läser av ────────────────────────────────
 pos = switch tablePos
@@ -116,29 +300,45 @@ sz = switch textSize
     "Stor"  => size.large
     => size.normal
 
-var table panel = table.new(pos, 2, 15, bgcolor = color.new(#0b1220, 5), border_width = 1, border_color = color.new(color.gray, 60))
+var table panel = table.new(pos, 2, 26, bgcolor = color.new(#0b1220, 5), border_width = 1, border_color = color.new(color.gray, 60))
 
 fmt(float v) => na(v) ? "–" : str.tostring(v, format.mintick)
 rng(float a, float b) => na(a) or na(b) ? "–" : fmt(math.min(a, b)) + " – " + fmt(math.max(a, b))
 fvgTxt(float t, float b) => na(t) ? "inga olösta" : fmt(b) + " – " + fmt(t) + "  (CE " + fmt((t + b) / 2) + ")"
+lvl(float v, bool taken, bool forming) => na(v) ? "–" : fmt(v) + (forming ? "  pågår" : taken ? "  TAGEN" : "  otagen")
+dist(float v) => na(v) ? "" : "  (" + str.tostring(math.abs(v - close), format.mintick) + " p)"
+lvlColor(bool taken, color base) => taken ? color.gray : base
 
 setRow(int r, string lbl, string val, color col) =>
     table.cell(panel, 0, r, lbl, text_color = color.silver, text_size = sz, text_halign = text.align_left)
     table.cell(panel, 1, r, val, text_color = col, text_size = sz, text_halign = text.align_right)
 
+htfOk = timeframe.in_seconds() <= 3600
+
 if barstate.islast
-    setRow(0,  "ICT PANEL",        syminfo.ticker + "  " + timeframe.period, color.white)
+    setRow(0,  "ICT PANEL v2",     syminfo.ticker + "  " + timeframe.period, color.white)
     setRow(1,  "NY-tid",           str.format_time(timenow, "yyyy-MM-dd HH:mm", tz), color.white)
     setRow(2,  "Pris",             fmt(close), color.white)
-    setRow(3,  "PDH",              fmt(pdh), color.orange)
-    setRow(4,  "PDL",              fmt(pdl), color.orange)
-    setRow(5,  "PD-range EQ",      fmt(eq) + "  → " + zone, zone == "PREMIUM" ? color.red : color.teal)
-    setRow(6,  "Asia High",        fmt(asiaH), color.purple)
-    setRow(7,  "Asia Low",         fmt(asiaL), color.purple)
-    setRow(8,  "London High",      fmt(lonH), color.blue)
-    setRow(9,  "London Low",       fmt(lonL), color.blue)
-    setRow(10, "Midnight Open",    fmt(midOpen) + (na(midOpen) ? "" : close > midOpen ? "  (pris över)" : "  (pris under)"), color.white)
-    setRow(11, "NDOG",             rng(prevDClose, dOpen), color.yellow)
-    setRow(12, "NWOG",             rng(prevWClose, wOpen), color.yellow)
-    setRow(13, "Bull FVG ↓ (" + timeframe.period + ")", fvgTxt(bullTop, bullBot), color.teal)
-    setRow(14, "Bear FVG ↑ (" + timeframe.period + ")", fvgTxt(bearTop, bearBot), color.red)
+    setRow(3,  "Närmaste otagna BSL ↑", bslName == "" ? "ingen över priset" : bslName + "  " + fmt(bslPx) + dist(bslPx), color.lime)
+    setRow(4,  "Närmaste otagna SSL ↓", sslName == "" ? "ingen under priset" : sslName + "  " + fmt(sslPx) + dist(sslPx), color.fuchsia)
+    setRow(5,  "Otagen daily swing high", fmt(dSwingHigh) + dist(dSwingHigh), color.lime)
+    setRow(6,  "Otagen daily swing low",  fmt(dSwingLow) + dist(dSwingLow), color.fuchsia)
+    setRow(7,  "PWH",              lvl(pwh, pwhTaken, false), lvlColor(pwhTaken, color.yellow))
+    setRow(8,  "PWL",              lvl(pwl, pwlTaken, false), lvlColor(pwlTaken, color.yellow))
+    setRow(9,  "PDH",              lvl(pdh, pdhTaken, false), lvlColor(pdhTaken, color.orange))
+    setRow(10, "PDL",              lvl(pdl, pdlTaken, false), lvlColor(pdlTaken, color.orange))
+    setRow(11, "PD-range EQ",      fmt(eq) + "  → " + zone, zone == "PREMIUM" ? color.red : color.teal)
+    setRow(12, "Asia High",        lvl(asiaH, asiaHTaken, inAsia), lvlColor(asiaHTaken, color.purple))
+    setRow(13, "Asia Low",         lvl(asiaL, asiaLTaken, inAsia), lvlColor(asiaLTaken, color.purple))
+    setRow(14, "London High",      lvl(lonH, lonHTaken, inLondon), lvlColor(lonHTaken, color.blue))
+    setRow(15, "London Low",       lvl(lonL, lonLTaken, inLondon), lvlColor(lonLTaken, color.blue))
+    setRow(16, "Midnight Open",    fmt(midOpen) + (na(midOpen) ? "" : close > midOpen ? "  (pris över)" : "  (pris under)"), color.white)
+    setRow(17, "NDOG",             rng(prevDClose, dOpen), color.yellow)
+    setRow(18, "NWOG",             rng(prevWClose, wOpen), color.yellow)
+    setRow(19, "Bull FVG ↓ (" + timeframe.period + ")", fvgTxt(bullTop, bullBot), color.teal)
+    setRow(20, "Bear FVG ↑ (" + timeframe.period + ")", fvgTxt(bearTop, bearBot), color.red)
+    if showHtfFvg and htfOk
+        setRow(21, "Bull FVG ↓ (1H)", fvgTxt(h1BullT, h1BullB), color.teal)
+        setRow(22, "Bear FVG ↑ (1H)", fvgTxt(h1BearT, h1BearB), color.red)
+        setRow(23, "Bull FVG ↓ (4H)", fvgTxt(h4BullT, h4BullB), color.teal)
+        setRow(24, "Bear FVG ↑ (4H)", fvgTxt(h4BearT, h4BearB), color.red)

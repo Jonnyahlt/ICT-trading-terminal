@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { ChartAnalysisResult, UserApiSettings } from '../types';
 import { User } from '../firebase';
 import { Upload, LineChart, Sparkles, AlertCircle, CheckCircle, ShieldAlert, ArrowRight, Loader2, Layers, Target, Compass, Key, ShieldCheck, GitCompare, ArrowUpDown, Scale } from 'lucide-react';
+import { postApi } from '../utils/apiClient';
+import { MarkdownText } from './MarkdownText';
 
 interface ChartAnalyzerProps {
   onPreFillTradeLogger: (analysisData: Partial<ChartAnalysisResult>) => void;
@@ -60,23 +62,16 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
     setErrorMsg(null);
 
     try {
-      const response = await fetch('/api/analyze-chart', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          analysisType,
-          imageBase64: selectedImage,
-          imageBBase64: selectedImageB || undefined,
-          symbol,
-          symbolB: analysisType === 'CROSS' ? symbolB : undefined,
-          timeframe,
-          userNotes,
-          userApiKey: userApiSettings?.userApiKey,
-          userEmail: currentUser?.email || undefined,
-          userId: currentUser?.uid || undefined,
-          grantedHostApiKeyAccess: userApiSettings?.grantedHostApiKeyAccess,
-          freeQueriesUsed: userApiSettings?.freeQueriesUsed || 0,
-        }),
+      const response = await postApi('/api/analyze-chart', {
+        analysisType,
+        imageBase64: selectedImage,
+        imageBBase64: selectedImageB || undefined,
+        symbol,
+        symbolB: analysisType === 'CROSS' ? symbolB : undefined,
+        timeframe,
+        userNotes,
+        userApiKey: userApiSettings?.userApiKey,
+        userId: currentUser?.uid || undefined,
       });
 
       if (response.status === 403) {
@@ -86,6 +81,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
           setIsLoading(false);
           return;
         }
+        throw new Error(errData.error || errData.message || 'Åtkomst nekad.');
       }
 
       if (!response.ok) {
@@ -538,6 +534,67 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
             </div>
           </div>
 
+          {/* Draw on Liquidity: where price is most likely going next */}
+          {analysisResult.drawOnLiquidity && (
+            <div className="bg-gradient-to-r from-slate-900 to-cyan-950/40 border border-cyan-500/40 rounded-xl p-5">
+              <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+                <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider flex items-center gap-2">
+                  <Target className="w-4 h-4 text-cyan-400" />
+                  Draw on Liquidity – vart dras priset?
+                </h3>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span
+                    className={`px-2 py-0.5 rounded border font-semibold ${
+                      analysisResult.dataSource === 'ICT_PANEL'
+                        ? 'bg-emerald-950 text-emerald-300 border-emerald-700'
+                        : 'bg-amber-950 text-amber-300 border-amber-700'
+                    }`}
+                    title={analysisResult.dataSource === 'ICT_PANEL' ? 'Nivåerna är lästa från ICT Panel-tabellen (exakta).' : 'Nivåerna är avlästa från bilden. Lägg till ICT Levels Panel för exakta priser.'}
+                  >
+                    {analysisResult.dataSource === 'ICT_PANEL' ? 'Exakta nivåer (ICT Panel)' : 'Avläst från bild'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded border border-slate-600 bg-slate-900 text-slate-200 font-semibold">
+                    Säkerhet {analysisResult.drawOnLiquidity.confidence}/10
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-baseline gap-3 flex-wrap mb-3">
+                <span className="text-lg font-bold text-white">{analysisResult.drawOnLiquidity.primaryTarget}</span>
+                {analysisResult.drawOnLiquidity.targetPrice && (
+                  <span className="text-lg font-mono font-black text-cyan-300">{analysisResult.drawOnLiquidity.targetPrice}</span>
+                )}
+              </div>
+              <p className="text-xs text-slate-300 mb-4">{analysisResult.drawOnLiquidity.whyThisTarget}</p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="bg-slate-900/90 p-3 rounded-lg border border-slate-700">
+                  <span className="text-slate-400 block mb-1">Tas troligen först (Judas)</span>
+                  <span className="text-amber-300 font-semibold">{analysisResult.drawOnLiquidity.firstLikelySweep || 'ingen tydlig'}</span>
+                </div>
+                <div className="bg-slate-900/90 p-3 rounded-lg border border-slate-700">
+                  <span className="text-slate-400 block mb-1">Invalidation</span>
+                  <span className="text-red-300 font-semibold">{analysisResult.drawOnLiquidity.invalidation}</span>
+                </div>
+                <div className="bg-slate-900/90 p-3 rounded-lg border border-slate-700">
+                  <span className="text-slate-400 block mb-1">Saknas innan entry</span>
+                  <span className="text-slate-200 font-semibold">{analysisResult.drawOnLiquidity.missingConfirmation || 'inget'}</span>
+                </div>
+              </div>
+
+              {analysisResult.drawOnLiquidity.alreadyTaken && analysisResult.drawOnLiquidity.alreadyTaken.length > 0 && (
+                <div className="mt-3 flex items-center gap-2 flex-wrap text-[11px]">
+                  <span className="text-slate-500">Redan tagen (inte mål):</span>
+                  {analysisResult.drawOnLiquidity.alreadyTaken.map((p, i) => (
+                    <span key={i} className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-400 line-through">
+                      {p}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Identified Concepts List */}
           <div>
             <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wider mb-3 flex items-center gap-2">
@@ -603,7 +660,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
           {/* Detailed Full Text Analysis */}
           <div className="bg-slate-800/40 border border-slate-700 rounded-xl p-4 text-xs text-slate-300 space-y-2 leading-relaxed">
             <h4 className="font-bold text-slate-200 text-sm mb-2">Fördjupad ICT Motivering</h4>
-            <p className="whitespace-pre-line">{analysisResult.fullAnalysisText}</p>
+            <MarkdownText text={analysisResult.fullAnalysisText} />
           </div>
 
           {/* Action buttons: Discipline Check, Pre-Session, and Log Trade */}
