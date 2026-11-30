@@ -117,6 +117,10 @@ export interface ChatMessage {
   sender: 'user' | 'assistant';
   timestamp: string;
   text: string;
+  /** Which mentor-team role led this answer (STRATEGIST, EXECUTOR, RISK, COACH, or CHART = by timeframe). */
+  mentorRole?: string;
+  /** Response mode the server used (LIVE_ENTRY, STATUS, HTF_DEEP, …). */
+  responseMode?: string;
   imageUrl?: string;
   imageUrls?: string[];
   attachedSources?: { title: string; type: SourceType; url?: string }[];
@@ -166,6 +170,16 @@ export interface ChartAnalysisResult {
     confidence: number;
     missingConfirmation?: string;
   };
+  /** Low-timeframe analyses (1m–5m): ranked, concrete entry alternatives. Empty = no valid setup now. */
+  entryOptions?: {
+    model: string;
+    trigger: string;
+    entry: string;
+    stopLoss: string;
+    takeProfit: string;
+    rr?: number;
+    validUntil?: string;
+  }[];
   /** ICT_PANEL when the screenshot carried the ICT Levels Panel table. */
   dataSource?: 'ICT_PANEL' | 'IMAGE_ONLY';
   psychologicalWarning?: string;
@@ -205,7 +219,11 @@ export interface CustomPromptButton {
 export interface MentorProfile {
   name: string;
   title: string;
+  /** Legacy (12 personalities). Mapped to a tone by resolveTone() for existing users. */
   personalityId?: MentorPersonalityId;
+  /** Mentor team: AUTO picks the role per situation; a role id locks it (a risk veto still overrides). */
+  roleLock?: 'AUTO' | 'STRATEGIST' | 'EXECUTOR' | 'RISK' | 'COACH';
+  tone?: 'PRO' | 'DIRECT' | 'TEACHER' | 'HARD' | 'ICT_PURIST';
   avatarStyle?: string;
   language?: 'sv' | 'en';
   coreSources: SourceItem[];

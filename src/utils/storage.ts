@@ -73,15 +73,17 @@ export const defaultCustomPromptButtons: CustomPromptButton[] = [
 ];
 
 const initialMentorProfile: MentorProfile = {
-  name: 'ICT Mentor Michael',
-  title: 'Seniormomentor & ICT Struktur-Analytiker',
+  name: 'ICT Mentor',
+  title: 'Mentorteam',
+  roleLock: 'AUTO',
+  tone: 'PRO',
   coreSources: [
     {
       id: 'core_src_1',
       title: 'Min Huvud-Tradingplan (KÄRNA)',
       type: 'TEXT',
       content: `KÄRNREGLER FÖR TRADING:
-1. Trada ENDAST under London Open (08-11 CET) eller NY Silver Bullet (13-16 CET).
+1. Trada ENDAST under London Open (02-05 NY / 08-11 svensk tid) eller NY AM Kill Zone (08:30-11 NY / 14:30-17 svensk tid; NY AM Silver Bullet 10-11 NY).
 2. Kräver alltid BSL/SSL Sweep på 15m/1h innan entry söks på 1m/5m.
 3. Klart Displacement genom Market Structure Shift (MSS).
 4. Sök FVG eller Order Block i Discount (om Long) eller Premium (om Short).
@@ -135,7 +137,7 @@ const initialSources: SourceItem[] = [
     title: 'Min Personliga ICT Tradingplan 2026',
     type: 'TEXT',
     content: `REGLER FÖR ENTRY:
-1. Trada ENDAST under London Open (08-11 CET) eller NY Silver Bullet (13-16 CET).
+1. Trada ENDAST under London Open (02-05 NY / 08-11 svensk tid) eller NY AM Kill Zone (08:30-11 NY / 14:30-17 svensk tid; NY AM Silver Bullet 10-11 NY).
 2. Kräver alltid BSL/SSL Sweep på 15m/1h innan entry söks på 1m/5m.
 3. Klart Displacement genom Market Structure Shift (MSS).
 4. Sök FVG eller Order Block i Discount (om Long) eller Premium (om Short).

@@ -20,10 +20,11 @@ import { ManualModal } from './components/ManualModal';
 
 import { Trade, ChatMessage, RiskSettings, GoalMilestone, WeeklyReport, SourceItem, TradingAccount, MentorProfile, UserApiSettings, DisciplineSettings } from './types';
 import { storage } from './utils/storage';
-import { getCurrentKillZoneInfo, calculateTradeMetrics } from './utils/ictUtils';
+import { getCurrentKillZoneInfo, calculateTradeMetrics, buildRiskSnapshot } from './utils/ictUtils';
 import { auth, onAuthStateChanged, User } from './firebase';
 import { loadUserDataFromCloud, syncUserDataToCloud, loadMyAccessFromCloud } from './utils/firebaseSync';
 import { postApi } from './utils/apiClient';
+import { resolveTone } from './data/mentorTeam';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>('chat');
@@ -415,7 +416,8 @@ export default function App() {
   const handleSendChatMessage = async (
     text: string,
     imagesBase64?: string[] | string,
-    activeSources?: SourceItem[]
+    activeSources?: SourceItem[],
+    responseMode: 'AUTO' | 'SHORT' | 'DEEP' = 'AUTO'
   ) => {
     let imagesArray: string[] | undefined = undefined;
     if (Array.isArray(imagesBase64) && imagesBase64.length > 0) {
@@ -460,8 +462,9 @@ export default function App() {
         imagesBase64: imagesArray,
         imageBase64: imagesArray?.[0],
         mentorName: mentorProfile.name,
-        mentorTitle: mentorProfile.title,
-        personalityId: mentorProfile.personalityId || 'STANDARD_ICT',
+        personalityId: mentorProfile.personalityId,
+        tone: resolveTone(mentorProfile),
+        roleLock: mentorProfile.roleLock || 'AUTO',
         coreSources: mentorProfile.coreSources.filter((s) => s.isActive),
         sources: activeSources,
         mentorMemories: mentorProfile.memories,
@@ -475,6 +478,8 @@ export default function App() {
         },
         userApiKey: userApiSettings.userApiKey,
         userId: currentUser?.uid || undefined,
+        responseMode,
+        riskSnapshot: buildRiskSnapshot(trades, riskSettings, currentAcc?.balance),
       });
 
       if (response.status === 403) {
@@ -516,6 +521,8 @@ export default function App() {
         sender: 'assistant',
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         text: data.text || 'Jag ber om ursäkt, jag kunde inte tolka frågan just nu.',
+        mentorRole: data.role,
+        responseMode: data.responseMode,
       };
 
       setChatMessages((prev) => [...prev, aiMsg]);
@@ -659,6 +666,8 @@ export default function App() {
             onUpdateUserApiSettings={setUserApiSettings}
             onTriggerMindsetCheck={handleTriggerMindsetCheck}
             onOpenPreSession={() => setIsPreSessionModalOpen(true)}
+            riskSnapshot={buildRiskSnapshot(trades, riskSettings, accounts.find((a) => a.id === activeAccountId)?.balance)}
+            mentorTone={resolveTone(mentorProfile)}
           />
         )}
 
@@ -686,6 +695,7 @@ export default function App() {
 
         {activeTab === 'weekly' && (
           <WeeklyReview
+            mentorTone={resolveTone(mentorProfile)}
             trades={trades}
             reports={weeklyReports}
             onSaveReport={handleSaveWeeklyReport}
