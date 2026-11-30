@@ -42,8 +42,9 @@ export const initialGoalMilestones: GoalMilestone[] = [
 export const initialTrades: Trade[] = [
   {
     id: 't1',
+    isDemo: true,
     date: '2026-07-22',
-    time: '13:45',
+    time: '16:15',
     symbol: 'NQ (Nasdaq)',
     type: 'LONG',
     entryPrice: 20450.25,
@@ -64,6 +65,7 @@ export const initialTrades: Trade[] = [
   },
   {
     id: 't2',
+    isDemo: true,
     date: '2026-07-21',
     time: '09:15',
     symbol: 'NQ (Nasdaq)',
@@ -85,6 +87,7 @@ export const initialTrades: Trade[] = [
   },
   {
     id: 't3',
+    isDemo: true,
     date: '2026-07-20',
     time: '17:10',
     symbol: 'NQ (Nasdaq)',
@@ -107,6 +110,7 @@ export const initialTrades: Trade[] = [
   },
   {
     id: 't4',
+    isDemo: true,
     date: '2026-07-20',
     time: '17:30',
     symbol: 'NQ (Nasdaq)',
@@ -129,8 +133,9 @@ export const initialTrades: Trade[] = [
   },
   {
     id: 't5',
+    isDemo: true,
     date: '2026-07-17',
-    time: '14:10',
+    time: '15:40',
     symbol: 'ES (S&P500)',
     type: 'LONG',
     entryPrice: 5520.00,
@@ -151,6 +156,7 @@ export const initialTrades: Trade[] = [
   },
   {
     id: 't6',
+    isDemo: true,
     date: '2026-07-16',
     time: '10:00',
     symbol: 'EURUSD',
@@ -172,12 +178,19 @@ export const initialTrades: Trade[] = [
   },
 ];
 
+export const WELCOME_TEXT =
+  'Välkommen till ICT Trading Partner! 📈\n\n' +
+  'Du har ett **mentorteam**: Strategen (HTF och DOL), Exekutören (entries på 1m–15m), Riskchefen (kontoskydd) och Coachen (beslut och psykologi). På **Auto** leder den som passar läget.\n\n' +
+  '• **Dela en graf** – 1m/5m ger korta entry-alternativ, 1H och högre en hel genomgång.\n' +
+  '• **Skriv "läget?"** för en kort lägesuppdatering med session, DOL och nästa nyhet.\n' +
+  '• **Lägg ICT Levels Panel** på grafen i TradingView så läser mentorn exakta nivåer.';
+
 export const initialChatMessages: ChatMessage[] = [
   {
     id: 'm1',
     sender: 'assistant',
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    text: 'Välkommen till din ICT Trading Partner! 📈\n\nJAG ÄR REDO ATT BOLLA IDÉER OCH HÅLLA KOLL PÅ DIN DISCIPLIN.\n\n• **Dela en chart-bild** så analyserar jag FVGs, Liquidity Sweeps och Market Structure Shift åt dig.\n• **Be mig granska din handelsplan** inför NY/London Kill Zones.\n• **Bolla en tveksam setup** innan du trycker på köp/sälj.\n\nHur ser din marknadsvinkel ut för dagen?',
+    text: WELCOME_TEXT,
   },
 ];
 
@@ -210,7 +223,7 @@ export const initialWeeklyReport: WeeklyReport = {
       'Låg exekveringspoäng (2-4/10) vid trades tagna efter kl 16:30 CET.',
     ],
     actionItemsForNextWeek: [
-      'Strikta Kill Zone-gränser: Stäng TradingView och handelsplattformen helt kl 16:00 CET om inga aktiva positioner finns.',
+      'Strikta Kill Zone-gränser: Stäng TradingView och handelsplattformen helt när NY AM Kill Zone slutar (11:00 NY-tid, normalt 17:00 svensk tid) om inga aktiva positioner finns.',
       'Lås risken till max 1% per trade och max 2 trades per dag.',
       'Aktivera "Mindset Check" i appen innan varje order läggs.',
     ],

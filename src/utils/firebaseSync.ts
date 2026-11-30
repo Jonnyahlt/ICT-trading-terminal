@@ -85,7 +85,6 @@ export const getAllUsersFromCloud = async (): Promise<AdminUserInfo[]> => {
       userList.push({
         uid: d.id,
         email: data.email || 'Okänd e-post',
-        userApiKey: data.userApiSettings?.userApiKey,
         grantedHostApiKeyAccess: grants.get(d.id) || false,
         freeQueriesUsed: quota.get(d.id) || 0,
         updatedAt: data.updatedAt,

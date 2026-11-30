@@ -20,6 +20,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { postApi } from '../utils/apiClient';
+import { isValidKillZone, killZoneAt, localDateString } from '../utils/ictUtils';
 
 interface AutoImportTradesModalProps {
   isOpen: boolean;
@@ -150,6 +151,7 @@ export const AutoImportTradesModal: React.FC<AutoImportTradesModalProps> = ({
           imagesBase64: images,
           userNotes,
           timezoneMode,
+          clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           userApiKey: apiKey,
         },
         apiKey ? { 'x-gemini-key': apiKey } : {},
@@ -207,7 +209,7 @@ export const AutoImportTradesModal: React.FC<AutoImportTradesModalProps> = ({
 
     const formattedTrades: Trade[] = extractedTrades.map((t, idx) => ({
       id: `trade_auto_${Date.now()}_${idx}`,
-      date: t.date || new Date().toISOString().slice(0, 10),
+      date: t.date || localDateString(),
       time: t.time || '14:30',
       symbol: (t.symbol || 'NQ').toUpperCase(),
       type: t.type === 'SHORT' ? 'SHORT' : 'LONG',
@@ -217,7 +219,7 @@ export const AutoImportTradesModal: React.FC<AutoImportTradesModalProps> = ({
       takeProfit: Number(t.takeProfit) || 0,
       timeframe: t.timeframe || '5m',
       ictConcepts: t.ictConcepts && Array.isArray(t.ictConcepts) ? t.ictConcepts : ['Silver Bullet'],
-      killZone: t.killZone || 'NY Open / Silver Bullet (13-16 CET)',
+      killZone: isValidKillZone(t.killZone) ? t.killZone : killZoneAt(t.date || localDateString(), t.time || '00:00'),
       pnlDollar: Number(t.pnlDollar) || 0,
       result: t.pnlDollar ? (t.pnlDollar > 0 ? 'WIN' : t.pnlDollar < 0 ? 'LOSS' : 'BREAKEVEN') : (t.result || 'WIN'),
       emotion: 'Lugn & Disciplinerad',
@@ -298,7 +300,7 @@ export const AutoImportTradesModal: React.FC<AutoImportTradesModalProps> = ({
               <div className="space-y-0.5">
                 <span className="font-bold text-cyan-300 block">💡 Tips för Bäst Import-Noggrannhet:</span>
                 <p className="text-slate-300 text-[11px] leading-relaxed">
-                  <strong>1–3 skärmdumpar per körning</strong> rekommenderas för 100% perfekt avläsning av varje enskild trade. AI-motorn stödjer upp till <strong>max 5 bilder</strong> per omgång.
+                  <strong>1–3 skärmdumpar per körning</strong> rekommenderas för säkrast avläsning av varje enskild trade. AI-motorn stödjer upp till <strong>max 5 bilder</strong> per omgång.
                 </p>
               </div>
             </div>
@@ -403,7 +405,7 @@ export const AutoImportTradesModal: React.FC<AutoImportTradesModalProps> = ({
                   }`}
                 >
                   <div className="font-bold text-xs text-white">🇺🇸 US Eastern (EST)</div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">Lägger till +6 timmar för Svensk CET.</div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">Räknas om till svensk tid (sommartid hanteras automatiskt).</div>
                 </button>
                 <button
                   type="button"
@@ -415,7 +417,7 @@ export const AutoImportTradesModal: React.FC<AutoImportTradesModalProps> = ({
                   }`}
                 >
                   <div className="font-bold text-xs text-white">🌐 UTC Tid</div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">Lägger till +2 timmar för Svensk CEST.</div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">Räknas om till svensk tid (sommartid hanteras automatiskt).</div>
                 </button>
               </div>
             </div>
@@ -544,8 +546,8 @@ export const AutoImportTradesModal: React.FC<AutoImportTradesModalProps> = ({
                   {timezoneMode === 'LOCAL'
                     ? 'Inläst som Svensk lokal tid (24h format utan tidsförskjutning).'
                     : timezoneMode === 'EST'
-                    ? 'Inläst och konverterat från EST (+6 timmar till Svensk tid).'
-                    : 'Inläst och konverterat från UTC (+2 timmar till Svensk tid).'}
+                    ? 'Inläst och omräknat från New York-tid till svensk tid.'
+                    : 'Inläst och omräknat från UTC till svensk tid.'}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0 flex-wrap">

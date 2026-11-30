@@ -440,8 +440,10 @@ export function calculateTiltIndex(trades: Trade[]): TiltIndexResult {
  * mentor reasons from facts (and can veto new trades when limits are hit) instead
  * of generic advice. Trades are stored newest first.
  */
-export function buildRiskSnapshot(trades: Trade[], risk: RiskSettings, accountBalance?: number) {
-  const today = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, same format as Trade.date
+export function buildRiskSnapshot(allTrades: Trade[], risk: RiskSettings, accountBalance?: number) {
+  // Example trades (guest mode) are not the user's history.
+  const trades = allTrades.filter((t) => !t.isDemo);
+  const today = localDateString(); // YYYY-MM-DD in Swedish time, same format as Trade.date
   const todays = trades.filter((t) => t.date === today);
   const todayPnl = todays.reduce((acc, t) => acc + (t.pnlDollar || 0), 0);
 
@@ -482,3 +484,54 @@ export function buildRiskSnapshot(trades: Trade[], risk: RiskSettings, accountBa
     worstPattern: worst ? `${worst.title}: ${worst.description} (${worst.impact})` : undefined,
   };
 }
+
+// ── Wall-clock helpers (trade times are stored as Swedish local time) ──────
+
+/** The instant when the clock in `timeZone` shows `date` (YYYY-MM-DD) `time` (HH:mm). */
+export function zonedWallTimeToDate(date: string, time: string, timeZone: string): Date | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
+  const t = /^(\d{1,2}):(\d{2})/.exec(time || '');
+  if (!d || !t) return null;
+  const wall = Date.UTC(+d[1], +d[2] - 1, +d[3], +t[1], +t[2]);
+  const offsetAt = (ts: number) => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(new Date(ts));
+    const g = (k: string) => Number(parts.find((p) => p.type === k)?.value);
+    return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')) - ts;
+  };
+  let ts = wall - offsetAt(wall);
+  ts = wall - offsetAt(ts); // second pass handles DST transitions
+  return new Date(ts);
+}
+
+/** Converts a wall-clock date/time from one time zone to another. */
+export function convertWallTime(date: string, time: string, fromTz: string, toTz: string): { date: string; time: string } | null {
+  const instant = zonedWallTimeToDate(date, time, fromTz);
+  if (!instant) return null;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: toTz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(instant);
+  const g = (k: string) => parts.find((p) => p.type === k)?.value ?? '';
+  return { date: `${g('year')}-${g('month')}-${g('day')}`, time: `${g('hour')}:${g('minute')}` };
+}
+
+/** Kill zone for a trade logged in Swedish local time. */
+export function killZoneAt(date: string, time: string, timeZone = 'Europe/Stockholm'): KillZoneType {
+  const instant = zonedWallTimeToDate(date, time, timeZone);
+  return instant ? (getCurrentKillZoneInfo(instant).activeZone as KillZoneType) : 'Outside Kill Zone';
+}
+
+const VALID_KILL_ZONES = new Set<string>([...ICT_KILL_ZONES.map((k) => k.zone), 'Outside Kill Zone']);
+export const isValidKillZone = (kz: unknown): kz is KillZoneType => typeof kz === 'string' && VALID_KILL_ZONES.has(kz);
+
+/** Short display name for a stored kill zone id (the ids keep old time text for compatibility). */
+export function killZoneLabel(kz?: string): string {
+  const k = ICT_KILL_ZONES.find((z) => z.zone === kz);
+  if (k) return `${k.name} Kill Zone`;
+  if (kz === 'Outside Kill Zone') return 'Utanför Kill Zone';
+  return (kz || '').split(' (')[0] || 'Okänd';
+}
+
+/** Today's date as YYYY-MM-DD in Swedish local time (not UTC). */
+export const localDateString = (d: Date = new Date()) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });

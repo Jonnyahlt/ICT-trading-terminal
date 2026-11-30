@@ -144,7 +144,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [aiAnalyzing, setAiAnalyzing] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  const isOwner = currentUser?.email?.toLowerCase() === 'jonnyahlt@gmail.com';
+  // UI only; real access is enforced by the server and Firestore rules (verified email).
+  const isOwner = currentUser?.emailVerified === true && currentUser?.email?.toLowerCase() === 'jonnyahlt@gmail.com';
 
   useEffect(() => {
     setUserApiKey(userApiSettings.userApiKey || '');
@@ -604,14 +605,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="bg-slate-800/50 p-4 rounded-2xl border border-slate-700/80 space-y-3">
               <h3 className="font-bold text-white text-sm flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-cyan-400" />
-                Anpassa Namn & Språk
+                Namn & Språk
               </h3>
 
               <p className="text-slate-400 leading-relaxed">
                 Namnet används i chatten. Rollen som leder visas på varje svar.
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <div>
                   <label className="block text-slate-300 font-semibold mb-1">AI Mentorns Namn</label>
                   <input
@@ -620,18 +621,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onChange={(e) => setMentorName(e.target.value)}
                     placeholder="t.ex. ICT Mentor"
                     className="w-full bg-slate-900 border border-slate-700 text-white font-bold text-sm rounded-xl p-2.5 focus:border-cyan-500 focus:outline-none"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Titel / Roll</label>
-                  <input
-                    type="text"
-                    value={mentorTitle}
-                    onChange={(e) => setMentorTitle(e.target.value)}
-                    placeholder="t.ex. Seniormomentor & ICT Struktur-Analytiker"
-                    className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2.5 focus:border-cyan-500 focus:outline-none"
                     required
                   />
                 </div>

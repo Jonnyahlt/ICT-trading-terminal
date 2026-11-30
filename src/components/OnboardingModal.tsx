@@ -77,7 +77,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       content: (
         <div className="space-y-4 text-slate-300 text-sm leading-relaxed">
           <p>
-            I vänsterspalten under <strong className="text-emerald-300">Källbanken (Kunskapsbas)</strong> kan du trycka på <strong className="text-white">+ Lägg till källa</strong>.
+            Klicka på <strong className="text-emerald-300">Källor & Filer</strong> i chatten för källor till den här sessionen, eller lägg permanenta <strong className="text-emerald-300">Grundkällor</strong> i Inställningar → AI Partner.
           </p>
           <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl space-y-2 text-xs">
             <h4 className="font-bold text-white text-xs text-emerald-400 flex items-center gap-1.5">
@@ -96,20 +96,20 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       ),
     },
     {
-      title: '3. Anpassa Mentorn & Snabb-knappar',
-      subtitle: 'Justera namn, prompt-mallar och kontoinställningar i Kugghjulet ⚙️',
+      title: '3. Ditt Mentorteam & Snabb-knappar',
+      subtitle: 'Fyra specialister som tar över efter läget – och dina egna mallar',
       icon: Sliders,
       iconBg: 'bg-purple-500/20 text-purple-400 border-purple-500/40',
       content: (
         <div className="space-y-4 text-slate-300 text-sm leading-relaxed">
           <p>
-            Klicka på <strong className="text-purple-300">Inställningar (Kugghjulet)</strong> i menyn för att skräddarsy plattformen:
+            Mentorn är ett <strong className="text-purple-300">team</strong>. På Auto leder den som passar situationen; byt via <strong className="text-purple-300">Mentorteam</strong> i chatten eller Inställningar:
           </p>
           <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl space-y-2 text-xs">
             <ul className="space-y-2 text-slate-300">
               <li className="flex items-start gap-2">
                 <span className="text-purple-400 font-bold">•</span>
-                <span><strong>Mentorns Namn & Profil:</strong> Byt namn till t.ex. <em>"ICT Michael"</em> eller <em>"Inner Circle Coach"</em>.</span>
+                <span><strong>🧭 Strategen · 🎯 Exekutören · 🛡️ Riskchefen · 🧠 Coachen:</strong> HTF och DOL, entries på 1m–15m, kontoskydd med dina riktiga siffror, och beslut/psykologi. Välj ton (Proffs, Rak, Pedagogisk, Hård, ICT-purist) – tonen ändrar inte vad mentorn vet.</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-purple-400 font-bold">•</span>
@@ -117,7 +117,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-purple-400 font-bold">•</span>
-                <span><strong>Risk- & Kontoregler:</strong> Sätt max förlust per dag, max öppna trades och målvinst för ditt konto.</span>
+                <span><strong>Risk- & Kontoregler:</strong> Sätt max förlust per dag och max antal trades. När en gräns nås tar Riskchefen över och mentorn ger inga fler entries den dagen.</span>
               </li>
             </ul>
           </div>
@@ -125,20 +125,20 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       ),
     },
     {
-      title: '4. Chattens Flexibla Textfält & 4-Punkts Protokoll',
-      subtitle: 'Dra i hörnet för större textruta & använd 1-klicks snabb-mallar',
+      title: '4. Chatten känner av läget',
+      subtitle: 'Auto / Kort / Utförlig – och 4-punkts protokollet',
       icon: MessageSquare,
       iconBg: 'bg-cyan-500/20 text-cyan-400 border-cyan-500/40',
       content: (
         <div className="space-y-4 text-slate-300 text-sm leading-relaxed">
           <p>
-            Chatt-rutan är byggd för snabbt workflow med <strong className="text-cyan-300">resizbart textfält</strong>:
+            På <strong className="text-cyan-300">Auto</strong> blir svaret kort när du delar en 1m/5m-graf eller skriver "läget?", och utförligt vid HTF-frågor. Välj <strong className="text-cyan-300">Kort</strong> eller <strong className="text-cyan-300">Utförlig</strong> under textfältet för att styra själv. Vill du ge mer kontext, använd protokollet:
           </p>
           <div className="bg-slate-950 border border-cyan-500/40 p-3 rounded-2xl font-mono text-xs text-cyan-200 space-y-1 shadow-inner">
             <div className="font-bold text-white mb-1">⚡ 4-Point Protocol:</div>
             <div>1. HTF NARRATIVE: (e.g. 1D Bearish, DOL = HTF Monthly FVG at 26,800)</div>
-            <div>2. TIME & KILL ZONE: (e.g. 13:45 CET, NY AM Killzone)</div>
-            <div>3. LIQUIDITY SWEEP: (e.g. Asia High swept at 13:40)</div>
+            <div>2. TIME & KILL ZONE: (e.g. 15:52 svensk tid, NY AM Kill Zone – Macro 2)</div>
+            <div>3. LIQUIDITY SWEEP: (e.g. London Low swept at 15:31)</div>
             <div>4. CHART SCREENSHOT: (Attach 1m/5m + 15m/1h charts via Ctrl+V or Drag & Drop)</div>
           </div>
           <div className="flex items-center gap-2 text-xs text-slate-400 bg-slate-900 p-2.5 rounded-xl border border-slate-800">
@@ -184,13 +184,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl space-y-2 text-xs">
             <div className="flex items-center gap-2 font-bold text-white">
               <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
-              <span>20-minuters Automatisk Disciplin-Check:</span>
+              <span>Automatisk Disciplin-Check:</span>
             </div>
             <p className="text-slate-400">
-              Systemet uppmanar dig med jämna mellanrum att skatta ditt mentala fokus (1–10). Vid låga poäng låses eller varnas du från att lägga impulsiva trades.
+              Systemet uppmanar dig med jämna mellanrum (standard var 30:e minut, ändras i Inställningar) att skatta ditt mentala fokus (1–10). Vid låga poäng låses eller varnas du från att lägga impulsiva trades.
             </p>
             <div className="pt-1 text-cyan-300 font-semibold border-t border-slate-800">
-              💡 Kör även <strong>Pre-Session Rutinen</strong> i toppmenyn innan New York (13:30 CET) för att sätta en skarp spelningsplan.
+              💡 Kör även <strong>Pre-Session Rutinen</strong> i toppmenyn före NY AM Kill Zone (08:30 NY-tid, normalt 14:30 svensk tid). Den visar dagens riktiga HIGH-impact-nyheter.
             </div>
           </div>
         </div>

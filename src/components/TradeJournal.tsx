@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Trade, ICTConcept, KillZoneType, EmotionState, TradeResult, TakeProfitLevel, TradingAccount, DisciplineSettings } from '../types';
+import { ICT_KILL_ZONES, formatNyWindow, killZoneAt, killZoneLabel, isValidKillZone, localDateString } from '../utils/ictUtils';
 import { calculateTradeMetrics } from '../utils/ictUtils';
 import { Plus, Search, Filter, BookOpen, Trash2, Calendar, DollarSign, CheckCircle2, XCircle, AlertCircle, Award, Frown, Smile, Layers, Wallet, Target, ShieldAlert, Zap, Sparkles, Pencil } from 'lucide-react';
 
@@ -20,6 +21,10 @@ interface TradeJournalProps {
   disciplineSettings?: DisciplineSettings;
   onTriggerMindsetCheck?: (reason?: 'CHART_ANALYSIS' | 'INACTIVITY' | 'LOSS_COOL_DOWN' | 'MANUAL' | 'PRE_TRADE') => void;
   onOpenAutoImport?: () => void;
+  /** Removes the example trades shown in guest mode. */
+  onClearDemoTrades?: () => void;
+  /** Planned risk per trade in $ (account × risk %), used to estimate PnL from R when no exact $ is entered. */
+  riskPerTradeDollar?: number;
 }
 
 export const TradeJournal: React.FC<TradeJournalProps> = ({
@@ -33,6 +38,8 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
   disciplineSettings,
   onTriggerMindsetCheck,
   onOpenAutoImport,
+  onClearDemoTrades,
+  riskPerTradeDollar,
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(!!preFilledData);
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
@@ -53,7 +60,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
     }
   }, [activeAccountId]);
 
-  const [tradeDate, setTradeDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [tradeDate, setTradeDate] = useState<string>(localDateString());
   const [tradeTime, setTradeTime] = useState<string>(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
   const [customPnlDollar, setCustomPnlDollar] = useState<string>('');
   const [symbol, setSymbol] = useState(preFilledData?.symbol || 'NQ (Nasdaq)');
@@ -84,7 +91,12 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
     'Fair Value Gap (FVG)',
     'Silver Bullet',
   ]);
-  const [killZone, setKillZone] = useState<KillZoneType>('NY Open / Silver Bullet (13-16 CET)');
+  const [killZone, setKillZone] = useState<KillZoneType>(() => killZoneAt(localDateString(), new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })));
+  // Kill zone follows the trade's date/time until the user picks one by hand.
+  const [killZoneManual, setKillZoneManual] = useState(false);
+  useEffect(() => {
+    if (!killZoneManual) setKillZone(killZoneAt(tradeDate, tradeTime));
+  }, [tradeDate, tradeTime, killZoneManual]);
   const [timeframe, setTimeframe] = useState('5m');
   const [emotion, setEmotion] = useState<EmotionState>('Lugn & Disciplinerad');
   const [executionScore, setExecutionScore] = useState<number>(9);
@@ -94,7 +106,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
 
   const handleOpenNewModal = () => {
     setEditingTrade(null);
-    setTradeDate(new Date().toISOString().slice(0, 10));
+    setTradeDate(localDateString());
     setTradeTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
     setCustomPnlDollar('');
     setSymbol('NQ (Nasdaq)');
@@ -109,7 +121,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
     ]);
     setResult('WIN');
     setSelectedConcepts(['Fair Value Gap (FVG)', 'Silver Bullet']);
-    setKillZone('NY Open / Silver Bullet (13-16 CET)');
+    setKillZoneManual(false);
     setTimeframe('5m');
     setEmotion('Lugn & Disciplinerad');
     setExecutionScore(9);
@@ -122,7 +134,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
 
   const handleOpenEditModal = (t: Trade) => {
     setEditingTrade(t);
-    setTradeDate(t.date || new Date().toISOString().slice(0, 10));
+    setTradeDate(t.date || localDateString());
     setTradeTime(t.time || '12:00');
     setCustomPnlDollar(t.pnlDollar !== undefined ? String(t.pnlDollar) : '');
     setSymbol(t.symbol);
@@ -136,7 +148,8 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
     ]);
     setResult(t.result);
     setSelectedConcepts(t.ictConcepts || []);
-    setKillZone(t.killZone || 'Outside Kill Zone');
+    setKillZone(isValidKillZone(t.killZone) ? t.killZone : killZoneAt(t.date, t.time));
+    setKillZoneManual(true);
     setTimeframe(t.timeframe || '5m');
     setEmotion(t.emotion || 'Lugn & Disciplinerad');
     setExecutionScore(t.executionScore || 10);
@@ -158,6 +171,11 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
     'Inversion FVG',
     'Power of 3 (AMD)',
     'Turtle Soup',
+    'SMT Divergence',
+    'Judas Swing',
+    'Unicorn',
+    '2022-modellen',
+    'Balanced Price Range (BPR)',
   ];
 
   const handleAddTpLevel = () => {
@@ -205,9 +223,10 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
     if (result === 'LOSS') rMultiple = -1.0;
     if (result === 'BREAKEVEN') rMultiple = 0;
 
-    // Approximate $ pnl
-    let calculatedPnl = rMultiple * 500;
-    if (result === 'WIN' && calculatedPnl <= 0) calculatedPnl = 1000;
+    // Estimated $ PnL = R × planned risk per trade (from the user's risk settings).
+    // Enter the exact $ amount from the broker for real numbers.
+    const riskPerR = riskPerTradeDollar && riskPerTradeDollar > 0 ? riskPerTradeDollar : 0;
+    const calculatedPnl = Math.round(rMultiple * riskPerR * 100) / 100;
 
     let finalPnl = result === 'OPEN' ? 0 : calculatedPnl;
     if (customPnlDollar !== '' && !isNaN(parseFloat(customPnlDollar))) {
@@ -306,8 +325,26 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
 
   const selectedAccObj = accounts.find((a) => a.id === filterAccountId);
 
+  const demoCount = trades.filter((t) => t.isDemo).length;
+
   return (
     <div className="max-w-[1920px] mx-auto p-3 sm:p-6 lg:p-8 space-y-6">
+      {demoCount > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-950/40 border border-amber-700/60 rounded-2xl px-5 py-3 text-xs text-amber-200">
+          <span>
+            <strong>{demoCount} exempeltrades</strong> visas så att du kan se hur journalen fungerar. De räknas inte i mentorns statistik eller riskkontroll.
+          </span>
+          {onClearDemoTrades && (
+            <button
+              type="button"
+              onClick={onClearDemoTrades}
+              className="px-3 py-1.5 rounded-lg border border-amber-600/70 hover:bg-amber-900/50 font-bold shrink-0"
+            >
+              Ta bort exempeltrades
+            </button>
+          )}
+        </div>
+      )}
       {/* Active Account Filter Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-2xl px-5 py-3 shadow-md">
         <div className="flex items-center gap-3">
@@ -420,10 +457,11 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
             className="bg-slate-800 border border-slate-700 text-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-cyan-500"
           >
             <option value="ALL">Alla Kill Zones</option>
-            <option value="Asia Session (20-00 EST / 02-06 CET)">Asia Session (20-00 EST)</option>
-            <option value="London Open (02-05 EST / 08-11 CET)">London Open (02-05 EST)</option>
-            <option value="NY AM Session (09:30-11 EST / 15:30-17 CET)">NY AM (08:30-11 NY)</option>
-            <option value="NY PM Session (13:30-16 EST / 19:30-22 CET)">NY PM (13:30-16 EST)</option>
+            {ICT_KILL_ZONES.map((k) => (
+              <option key={k.zone} value={k.zone}>
+                {k.name} Kill Zone
+              </option>
+            ))}
             <option value="Outside Kill Zone">Utanför Kill Zone</option>
           </select>
         </div>
@@ -523,7 +561,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
                             : 'bg-slate-800 text-slate-300'
                         }`}
                       >
-                        {t.killZone}
+                        {killZoneLabel(t.killZone)}
                       </span>
                     </td>
 
@@ -673,7 +711,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
 
                 <div>
                   <label className="block text-slate-300 mb-1 font-semibold flex items-center gap-1">
-                    Tid (Svensk CET)
+                    Tid (svensk tid)
                   </label>
                   <input
                     type="text"
@@ -692,7 +730,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
                   <input
                     type="number"
                     step="any"
-                    placeholder="T.ex. 500 eller -250"
+                    placeholder={riskPerTradeDollar ? `Tomt = R × ${Math.round(riskPerTradeDollar)} $ (din risk)` : 'Exakt belopp från mäklaren'}
                     value={customPnlDollar}
                     onChange={(e) => setCustomPnlDollar(e.target.value)}
                     className="w-full bg-slate-900 border border-slate-700 text-emerald-300 font-bold font-mono rounded-xl p-2 text-xs"
@@ -888,13 +926,17 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
                   <label className="block text-slate-300 mb-1 font-semibold">Kill Zone</label>
                   <select
                     value={killZone}
-                    onChange={(e) => setKillZone(e.target.value as KillZoneType)}
+                    onChange={(e) => {
+                      setKillZone(e.target.value as KillZoneType);
+                      setKillZoneManual(true);
+                    }}
                     className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl p-2.5"
                   >
-                    <option value="Asia Session (20-00 EST / 02-06 CET)">Asia Session (20:00 - 00:00 EST / 02:00 - 06:00 CET)</option>
-                    <option value="London Open (02-05 EST / 08-11 CET)">London Open (02:00 - 05:00 EST / 08:00 - 11:00 CET)</option>
-                    <option value="NY AM Session (09:30-11 EST / 15:30-17 CET)">NY AM Session (08:30 - 11:00 NY-tid / 14:30 - 17:00 svensk tid)</option>
-                    <option value="NY PM Session (13:30-16 EST / 19:30-22 CET)">NY PM Session (13:30 - 16:00 EST / 19:30 - 22:00 CET)</option>
+                    {ICT_KILL_ZONES.map((k) => (
+                      <option key={k.zone} value={k.zone}>
+                        {k.name} Kill Zone ({formatNyWindow(k)})
+                      </option>
+                    ))}
                     <option value="Outside Kill Zone">Utanför Kill Zone</option>
                   </select>
                 </div>
@@ -1012,7 +1054,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
               </div>
               <div>
                 <span className="text-slate-500 block text-[10px]">Session</span>
-                <span className="font-semibold text-slate-200 text-[11px] truncate block">{debriefTrade.killZone}</span>
+                <span className="font-semibold text-slate-200 text-[11px] truncate block">{killZoneLabel(debriefTrade.killZone)}</span>
               </div>
               <div>
                 <span className="text-slate-500 block text-[10px]">Känsla</span>

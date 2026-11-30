@@ -88,9 +88,15 @@ export const LiveMacroTicker: React.FC = () => {
     .filter((e) => e.impact === 'High' && TICKER_CURRENCIES.includes(e.currency))
     .map((e) => ({ ...e, diffMin: Math.round((Date.parse(e.date) - now) / 60000) }))
     .filter((e) => e.diffMin >= -30);
-  const nextNews = highImpact[0];
-  // Events released at the same minute (e.g. NFP + Unemployment Rate) are shown together.
-  const sameTime = nextNews ? highImpact.filter((e) => e.date === nextNews.date) : [];
+  // Events released at the same minute (e.g. NFP + Unemployment Rate) are shown together,
+  // headed by the one that moves index futures most.
+  const PRIORITY = [/non-?farm/i, /\bcpi\b/i, /fomc|federal funds|rate decision|powell|fed chair/i, /\bpce\b/i, /\bgdp\b/i, /\bppi\b/i, /unemployment rate/i, /retail sales/i, /ism/i, /jolts/i];
+  const rank = (title: string) => {
+    const i = PRIORITY.findIndex((re) => re.test(title));
+    return i === -1 ? PRIORITY.length : i;
+  };
+  const sameTime = highImpact.length ? highImpact.filter((e) => e.date === highImpact[0].date).sort((a, b) => rank(a.title) - rank(b.title)) : [];
+  const nextNews = sameTime[0];
   const newsTitle = sameTime.length > 1 ? `${nextNews.title} +${sameTime.length - 1}` : nextNews?.title;
   const isHot = nextNews && nextNews.diffMin <= 15 && nextNews.diffMin >= -15;
   const isSoon = nextNews && nextNews.diffMin <= 120;

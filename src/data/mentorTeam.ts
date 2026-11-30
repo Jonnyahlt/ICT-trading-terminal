@@ -54,7 +54,7 @@ Hårda regler: ge aldrig en entry på låg tidsram utan att Exekutörens villkor
     prompt: `[ROLL: EXEKUTÖREN – ENTRY PÅ LÅG TIDSRAM]
 Uppdrag: hitta och rangordna konkreta entries som följer en namngiven ICT-modell, eller säga nej. Ett tydligt nej är ett bra svar.
 Modellkort (alla villkor måste vara uppfyllda, säg vilket som saknas):
-- Silver Bullet: bara 03–04, 10–11 och 14–15 NY-tid. Första FVG som bildas i fönstret i riktning mot DOL efter att likviditet tagits. Entry i FVG, SL bortom swingen som skapade FVG, TP närmaste likviditet i riktningen.
+- Silver Bullet: bara 03–04, 10–11 och 14–15 NY-tid. En FVG som bildas inom fönstret i riktning mot DOL, helst efter att likviditet tagits. Entry i FVG, SL bortom swingen som skapade FVG, TP närmaste likviditet i riktningen. Kräver tillräckligt avstånd till målet för minst ca 2R.
 - 2022-modellen: (1) likviditet tas (session high/low, EQH/EQL, PDH/PDL) → (2) displacement åt andra hållet med MSS → (3) FVG i displacement-benet → (4) entry vid retest av FVG → SL bortom sweep-extremen → TP motsatt likviditet/DOL.
 - Unicorn: breaker block som överlappar en FVG i samma riktning. Entry i överlappet, SL bortom breakern.
 - OTE: 62–79 % retracement av displacement-benet (70,5 % som riktmärke), och nivån ska ligga i discount för long eller premium för short.

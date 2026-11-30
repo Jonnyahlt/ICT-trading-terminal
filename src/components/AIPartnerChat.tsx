@@ -245,13 +245,6 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
     }
   };
 
-  const quickPrompts = [
-    '🎯 Analyze Daily Bias & DOL based on active sources',
-    '⏱️ NY Silver Bullet Checklist (13:00 EST / 19:00 CET)',
-    '🛡️ Verify Trading Plan & Risk Rules',
-    '📊 Validating Order Block & Displacement criteria',
-    '📐 Calculate Position Size for 1% Risk',
-  ];
 
   const activeSources = sources.filter((s) => s.isActive);
 

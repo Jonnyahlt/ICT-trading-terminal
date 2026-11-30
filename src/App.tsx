@@ -25,6 +25,7 @@ import { auth, onAuthStateChanged, User } from './firebase';
 import { loadUserDataFromCloud, syncUserDataToCloud, loadMyAccessFromCloud } from './utils/firebaseSync';
 import { postApi } from './utils/apiClient';
 import { resolveTone } from './data/mentorTeam';
+import { migrateTrades, migrateMentorProfile, migrateChatMessages, migrateSources, isDemoTrade } from './utils/migrations';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>('chat');
@@ -35,20 +36,20 @@ export default function App() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
   // App persistent states
-  const [trades, setTrades] = useState<Trade[]>(() => storage.getTrades());
+  const [trades, setTrades] = useState<Trade[]>(() => migrateTrades(storage.getTrades()));
   const [riskSettings, setRiskSettings] = useState<RiskSettings>(() => storage.getRiskSettings());
   const [disciplineSettings, setDisciplineSettings] = useState<DisciplineSettings>(() => storage.getDisciplineSettings());
   const [goals, setGoals] = useState<GoalMilestone[]>(() => storage.getGoals());
   const [weeklyReports, setWeeklyReports] = useState<WeeklyReport[]>(() => storage.getWeeklyReports());
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => storage.getChatMessages());
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => migrateChatMessages(storage.getChatMessages()));
 
   // API Key & User Settings
   const [userApiSettings, setUserApiSettings] = useState<UserApiSettings>(() => storage.getUserApiSettings());
   const [compactMode, setCompactMode] = useState<boolean>(() => storage.getCompactMode());
 
   // Mentor Profile & Sources
-  const [mentorProfile, setMentorProfile] = useState<MentorProfile>(() => storage.getMentorProfile());
-  const [sources, setSources] = useState<SourceItem[]>(() => storage.getSessionSources()); // temporary session sources
+  const [mentorProfile, setMentorProfile] = useState<MentorProfile>(() => migrateMentorProfile(storage.getMentorProfile()));
+  const [sources, setSources] = useState<SourceItem[]>(() => migrateSources(storage.getSessionSources())); // temporary session sources
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
 
   // Accounts state
@@ -83,13 +84,13 @@ export default function App() {
         // Load data from Firestore if present
         const cloudData = await loadUserDataFromCloud(user);
         if (cloudData) {
-          if (cloudData.trades) setTrades(cloudData.trades);
+          if (cloudData.trades) setTrades(migrateTrades(cloudData.trades));
           if (cloudData.riskSettings) setRiskSettings(cloudData.riskSettings);
           if (cloudData.accounts) setAccounts(cloudData.accounts);
-          if (cloudData.mentorProfile) setMentorProfile(cloudData.mentorProfile);
+          if (cloudData.mentorProfile) setMentorProfile(migrateMentorProfile(cloudData.mentorProfile));
           if (cloudData.goals) setGoals(cloudData.goals);
           if (cloudData.weeklyReports) setWeeklyReports(cloudData.weeklyReports);
-          if (cloudData.chatMessages) setChatMessages(cloudData.chatMessages);
+          if (cloudData.chatMessages) setChatMessages(migrateChatMessages(cloudData.chatMessages));
           if (cloudData.userApiSettings) {
             setUserApiSettings(cloudData.userApiSettings);
             if (typeof cloudData.userApiSettings.compactMode === 'boolean') {
@@ -101,9 +102,11 @@ export default function App() {
             setUserApiSettings((prev) => ({ ...prev, ...access }))
           );
         } else {
-          // Initial migration: upload current local data to new cloud account
+          // Initial migration: upload current local data to new cloud account.
+          // Example trades from guest mode are not the user's history, so they stay local.
+          setTrades((prev) => prev.filter((t) => !isDemoTrade(t)));
           syncUserDataToCloud(user, {
-            trades,
+            trades: trades.filter((t) => !isDemoTrade(t)),
             riskSettings,
             accounts,
             mentorProfile,
@@ -335,6 +338,9 @@ export default function App() {
   };
 
   // Handle Delete Trade
+  // Removes the example trades shipped for guest mode (no balance changes: they were never real).
+  const handleClearDemoTrades = () => setTrades((prev) => prev.filter((t) => !isDemoTrade(t)));
+
   const handleDeleteTrade = (id: string) => {
     const tradeToDelete = trades.find((t) => t.id === id);
     const updated = trades.filter((t) => t.id !== id);
@@ -454,7 +460,7 @@ export default function App() {
 
     try {
       const killZoneInfo = getCurrentKillZoneInfo();
-      const metrics = calculateTradeMetrics(trades);
+      const metrics = calculateTradeMetrics(trades.filter((t) => !t.isDemo));
       const currentAcc = accounts.find((a) => a.id === activeAccountId);
 
       const response = await postApi('/api/chat', {
@@ -683,6 +689,8 @@ export default function App() {
             disciplineSettings={disciplineSettings}
             onTriggerMindsetCheck={handleTriggerMindsetCheck}
             onOpenAutoImport={() => setIsAutoImportOpen(true)}
+            onClearDemoTrades={handleClearDemoTrades}
+            riskPerTradeDollar={((accounts.find((a) => a.id === activeAccountId)?.balance ?? riskSettings.accountBalance) * (riskSettings.maxRiskPerTradePct || 0)) / 100}
           />
         )}
 
