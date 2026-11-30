@@ -34,7 +34,8 @@ interface AIPartnerChatProps {
   onSendMessage: (
     text: string,
     imagesBase64?: string[],
-    activeSessionSources?: SourceItem[]
+    activeSessionSources?: SourceItem[],
+    responseMode?: 'AUTO' | 'SHORT' | 'DEEP'
   ) => Promise<void>;
   riskSettings: RiskSettings;
   sources: SourceItem[]; // Session sources
@@ -65,6 +66,8 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
   const [inputText, setInputText] = useState('');
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  // Answer length: AUTO lets the server read the situation (chart timeframe, Kill Zone, question).
+  const [responseMode, setResponseMode] = useState<'AUTO' | 'SHORT' | 'DEEP'>('AUTO');
   const [isDragging, setIsDragging] = useState(false);
   const [pasteNotification, setPasteNotification] = useState<string | null>(null);
 
@@ -213,7 +216,7 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
     setIsLoading(true);
 
     try {
-      await onSendMessage(textToSend, imagesToSend, activeSources);
+      await onSendMessage(textToSend, imagesToSend, activeSources, responseMode);
       if (imagesToSend && imagesToSend.length > 0 && onTriggerMindsetCheck) {
         onTriggerMindsetCheck('CHART_ANALYSIS');
       }
@@ -770,9 +773,31 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
             rows={compactMode ? 1 : 2}
             className={`w-full bg-slate-950/80 border border-slate-800 hover:border-slate-700 focus:border-cyan-500 text-sm text-slate-100 placeholder-slate-500 focus:outline-none resize-y rounded-xl p-2.5 ${compactMode ? 'min-h-[40px]' : 'min-h-[52px]'} max-h-[350px] transition font-sans leading-relaxed`}
           />
-          <span className="text-[10px] text-slate-500 font-medium px-1 pt-0.5 flex justify-between items-center">
-            <span>Shift + Enter för ny rad</span>
-            <span className="text-slate-600">⇲ Dra för att ändra höjd</span>
+          <span className="text-[10px] text-slate-500 font-medium px-1 pt-0.5 flex justify-between items-center gap-2">
+            <span className="flex items-center gap-1" role="radiogroup" aria-label="Svarslängd">
+              {([
+                ['AUTO', 'Auto', 'Mentorn känner av läget: kort vid 1m/5m-grafer och under Kill Zone, utförlig vid HTF-frågor'],
+                ['SHORT', 'Kort', 'Bara läget eller entry-alternativ'],
+                ['DEEP', 'Utförlig', 'Full genomgång'],
+              ] as const).map(([val, label, hint]) => (
+                <button
+                  key={val}
+                  type="button"
+                  role="radio"
+                  aria-checked={responseMode === val}
+                  title={hint}
+                  onClick={() => setResponseMode(val)}
+                  className={`px-2 py-0.5 rounded-md border transition font-bold ${
+                    responseMode === val
+                      ? 'bg-cyan-950 border-cyan-500/60 text-cyan-300'
+                      : 'border-slate-800 text-slate-500 hover:text-slate-300'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </span>
+            <span className="hidden sm:inline">Shift + Enter för ny rad</span>
           </span>
         </div>
 

@@ -1,4 +1,4 @@
-import { Trade, BehavioralPattern, KillZoneType } from '../types';
+import { Trade, BehavioralPattern, KillZoneType, RiskSettings } from '../types';
 
 export function calculateTradeMetrics(trades: Trade[]) {
   if (!trades || trades.length === 0) {
@@ -432,5 +432,53 @@ export function calculateTiltIndex(trades: Trade[]): TiltIndexResult {
     color,
     factors,
     recommendation,
+  };
+}
+
+/**
+ * The user's real risk state and journal statistics, sent with AI requests so the
+ * mentor reasons from facts (and can veto new trades when limits are hit) instead
+ * of generic advice. Trades are stored newest first.
+ */
+export function buildRiskSnapshot(trades: Trade[], risk: RiskSettings, accountBalance?: number) {
+  const today = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, same format as Trade.date
+  const todays = trades.filter((t) => t.date === today);
+  const todayPnl = todays.reduce((acc, t) => acc + (t.pnlDollar || 0), 0);
+
+  let consecutiveLosses = 0;
+  for (const t of trades) {
+    if (t.result === 'OPEN') continue;
+    if (t.result === 'LOSS') consecutiveLosses++;
+    else break;
+  }
+
+  const m = calculateTradeMetrics(trades);
+  const withR = trades.filter((t) => t.result !== 'OPEN' && typeof t.rMultiple === 'number');
+  const expectancyR = withR.length > 0 ? withR.reduce((acc, t) => acc + (t.rMultiple || 0), 0) / withR.length : undefined;
+  const tilt = calculateTiltIndex(trades);
+  const patterns = trades.length >= 3 ? detectBehavioralPatterns(trades) : [];
+  const best = patterns.find((p) => p.type === 'STRENGTH');
+  const worst = patterns.find((p) => p.type === 'WARNING');
+  const balance = accountBalance ?? risk.accountBalance;
+
+  return {
+    accountBalance: balance,
+    maxRiskPerTradePct: risk.maxRiskPerTradePct,
+    tradesToday: todays.length,
+    maxTradesPerDay: risk.maxTradesPerDay,
+    todayPnl,
+    dailyLossLimit: risk.dailyPnlLockout ? Math.abs(risk.dailyPnlLockout) : (balance * (risk.maxDailyLossPct || 0)) / 100,
+    consecutiveLosses,
+    tiltScore: tilt.score,
+    tiltStatus: tilt.status,
+    totalTrades: m.totalTrades,
+    winRatePct: m.winRatePct,
+    avgWinR: m.avgWinR,
+    avgLossR: m.avgLossR,
+    expectancyR,
+    profitFactor: m.profitFactor,
+    followedPlanPct: m.followedPlanPct,
+    bestSetup: best ? `${best.title} (${best.impact})` : undefined,
+    worstPattern: worst ? `${worst.title}: ${worst.description} (${worst.impact})` : undefined,
   };
 }

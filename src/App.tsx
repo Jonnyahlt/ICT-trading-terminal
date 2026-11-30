@@ -20,7 +20,7 @@ import { ManualModal } from './components/ManualModal';
 
 import { Trade, ChatMessage, RiskSettings, GoalMilestone, WeeklyReport, SourceItem, TradingAccount, MentorProfile, UserApiSettings, DisciplineSettings } from './types';
 import { storage } from './utils/storage';
-import { getCurrentKillZoneInfo, calculateTradeMetrics } from './utils/ictUtils';
+import { getCurrentKillZoneInfo, calculateTradeMetrics, buildRiskSnapshot } from './utils/ictUtils';
 import { auth, onAuthStateChanged, User } from './firebase';
 import { loadUserDataFromCloud, syncUserDataToCloud, loadMyAccessFromCloud } from './utils/firebaseSync';
 import { postApi } from './utils/apiClient';
@@ -415,7 +415,8 @@ export default function App() {
   const handleSendChatMessage = async (
     text: string,
     imagesBase64?: string[] | string,
-    activeSources?: SourceItem[]
+    activeSources?: SourceItem[],
+    responseMode: 'AUTO' | 'SHORT' | 'DEEP' = 'AUTO'
   ) => {
     let imagesArray: string[] | undefined = undefined;
     if (Array.isArray(imagesBase64) && imagesBase64.length > 0) {
@@ -475,6 +476,8 @@ export default function App() {
         },
         userApiKey: userApiSettings.userApiKey,
         userId: currentUser?.uid || undefined,
+        responseMode,
+        riskSnapshot: buildRiskSnapshot(trades, riskSettings, currentAcc?.balance),
       });
 
       if (response.status === 403) {
@@ -659,6 +662,7 @@ export default function App() {
             onUpdateUserApiSettings={setUserApiSettings}
             onTriggerMindsetCheck={handleTriggerMindsetCheck}
             onOpenPreSession={() => setIsPreSessionModalOpen(true)}
+            riskSnapshot={buildRiskSnapshot(trades, riskSettings, accounts.find((a) => a.id === activeAccountId)?.balance)}
           />
         )}
 

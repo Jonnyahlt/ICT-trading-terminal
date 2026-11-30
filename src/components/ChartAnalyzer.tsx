@@ -13,6 +13,8 @@ interface ChartAnalyzerProps {
   onUpdateUserApiSettings?: (settings: UserApiSettings) => void;
   onTriggerMindsetCheck?: (reason?: 'CHART_ANALYSIS' | 'INACTIVITY' | 'LOSS_COOL_DOWN' | 'MANUAL' | 'PRE_TRADE') => void;
   onOpenPreSession?: () => void;
+  /** The user's real risk state and journal stats (see buildRiskSnapshot). */
+  riskSnapshot?: Record<string, unknown>;
 }
 
 export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
@@ -23,6 +25,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
   onUpdateUserApiSettings,
   onTriggerMindsetCheck,
   onOpenPreSession,
+  riskSnapshot,
 }) => {
   const [analysisType, setAnalysisType] = useState<'SINGLE' | 'CROSS'>('SINGLE');
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -72,6 +75,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
         userNotes,
         userApiKey: userApiSettings?.userApiKey,
         userId: currentUser?.uid || undefined,
+        riskSnapshot,
       });
 
       if (response.status === 403) {
@@ -589,6 +593,39 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
                     <span key={i} className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-400 line-through">
                       {p}
                     </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Low-timeframe entry alternatives */}
+          {Array.isArray(analysisResult.entryOptions) && (
+            <div>
+              <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wider mb-3 flex items-center gap-2">
+                <ArrowRight className="w-4 h-4 text-emerald-400" />
+                Entry-alternativ
+              </h3>
+              {analysisResult.entryOptions.length === 0 ? (
+                <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3 text-xs text-slate-300">
+                  Ingen giltig setup just nu. Se "Saknas innan entry" ovan för vad som ska hända först.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {analysisResult.entryOptions.map((opt, idx) => (
+                    <div key={idx} className={`rounded-xl p-3 border text-xs ${idx === 0 ? 'bg-emerald-950/30 border-emerald-600/50' : 'bg-slate-800/60 border-slate-700'}`}>
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className="font-bold text-white">{String.fromCharCode(65 + idx)}) {opt.model}</span>
+                        {typeof opt.rr === 'number' && <span className="font-mono text-cyan-300 font-bold">{opt.rr}R</span>}
+                      </div>
+                      <p className="text-slate-300 mb-2"><span className="text-slate-500">Trigger:</span> {opt.trigger}</p>
+                      <div className="grid grid-cols-3 gap-1.5 font-mono">
+                        <div><span className="block text-[10px] text-slate-500">Entry</span><span className="text-white">{opt.entry}</span></div>
+                        <div><span className="block text-[10px] text-slate-500">SL</span><span className="text-red-300">{opt.stopLoss}</span></div>
+                        <div><span className="block text-[10px] text-slate-500">TP</span><span className="text-emerald-300">{opt.takeProfit}</span></div>
+                      </div>
+                      {opt.validUntil && <p className="mt-2 text-[10px] text-slate-500">Giltig till: {opt.validUntil}</p>}
+                    </div>
                   ))}
                 </div>
               )}

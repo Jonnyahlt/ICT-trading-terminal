@@ -7,6 +7,7 @@ import { getPersonalityById } from './src/data/mentorPersonalities';
 import { resolveAccess, AccessError } from './server/access';
 import { getCalendar, calendarContextForPrompt } from './server/calendar';
 import { getCurrentKillZoneInfo } from './src/utils/ictUtils';
+import { detectResponseMode, modeInstructions, riskContextBlock } from './server/responseMode';
 
 dotenv.config();
 
@@ -144,7 +145,7 @@ När du ser en bild på en graf eller analyserar ett diagram:
    - Bilden används för det tabellen inte täcker: Market Structure Shift, Displacement, Order Blocks, Breakers, EQH/EQL, SMT och berättelsen.
    - Om en bifogad grafbild saknar tabellen eller den är oläslig: nämn det i en mening och tipsa om indikatorn "ICT Levels Panel (AI-läsbar)". Ta inte upp detta när ingen bild är bifogad.
 
-5. DOL-MOTORN: SÅ AVGÖR DU VART PRISET DRAS (följ stegen i ordning, hoppa inte över):
+5. DOL-MOTORN: SÅ AVGÖR DU VART PRISET DRAS (gå igenom stegen i ordning i ditt resonemang; i svaret skriver du bara ut det som [SVARSLÄGE] kräver):
    a) Högsta tidsramen först. Var ligger priset i den högre tidsramens dealing range (Premium eller Discount)? Vilken är närmaste OTAGNA externa likviditet ovanför (BSL: otagna swing highs, PWH, PDH, EQH) och under (SSL: otagna swing lows, PWL, PDL, EQL)? Vilken är närmaste olösta HTF PD-array (Daily/4H FVG, OB, NWOG/NDOG)?
    b) IRL ⇄ ERL. Priset rör sig från intern likviditet (FVG/obalans) till extern likviditet (swing high/low) och tillbaka. Har priset precis tagit extern likviditet → nästa drag är oftast mot en intern PD-array på andra sidan (rebalansering). Har priset precis rebalanserat en FVG med reaktion → nästa drag är oftast mot extern likviditet.
    c) Order flow. Vilken sida respekteras? Bullish order flow = bull FVG:er håller, swing lows håller och priset bryter upp. Bearish = tvärtom. Senaste Displacement med MSS avgör vilken sida som har kontroll på din tidsram.
@@ -163,7 +164,7 @@ DIN ROLL & TON:
 - Svara på flytande svenska.
 - Håll alla etablerade ICT-termer på engelska (t.ex. "FVG", "IFVG", "BPR", "Liquidity Sweep", "Order Block", "Breaker Block", "Kill Zone", "Daily Bias", "Displacement", "SMT", "Macro", "DOL", "EQH/EQL").
 - Var en konstruktiv, rak, skarp och pedagogisk mentor.
-- Beröm när användaren hittat rätt konfluens, men tveka inte att rita om kartan pedagogiskt i text om användaren missat bättre PD-arrays eller dragit felaktiga slutsatser.
+- Beröm bara när det pekar på något konkret användaren gjorde rätt, max en mening. Tveka inte att rita om kartan om användaren missat bättre PD-arrays eller dragit felaktiga slutsatser.
 - Varna om du upptäcker chansartad chasetrading, saknad Stop Loss, dålig Risk/Reward eller handel utanför Kill Zones.
 `;
 
@@ -323,6 +324,20 @@ app.post('/api/chat', async (req, res) => {
       customSystemInstruction += `\n- LANGUAGE MANDATE: Svara på svenska. Håll etablerade ICT-begrepp på engelska.\n`;
     }
 
+    // Response mode (length/format) and the user's real risk facts. Added last so
+    // they override personality tone when it comes to length and risk.
+    const { responseMode: userLengthChoice, riskSnapshot } = req.body;
+    const lastUserText = [...(Array.isArray(messages) ? messages : [])].reverse().find((m: any) => m?.sender === 'user')?.text || '';
+    const chatImageCount = Array.isArray(req.body.imagesBase64) ? req.body.imagesBase64.length : req.body.imageBase64 ? 1 : 0;
+    const { mode, reason } = detectResponseMode({
+      text: lastUserText,
+      imageCount: chatImageCount,
+      killZoneActive: getCurrentKillZoneInfo().isKillZoneActive,
+      userChoice: userLengthChoice,
+    });
+    customSystemInstruction += riskContextBlock(riskSnapshot);
+    customSystemInstruction += modeInstructions(mode, reason);
+
     let fullPrompt = '';
     if (userTradeContext) {
       fullPrompt += `[SYSTEMKONTEXT: Konto: ${userTradeContext.accountName || 'Aktivt Konto'} (Saldo: ${userTradeContext.accountBalance || 50000} $), Kill Zone: ${userTradeContext.killZoneStatus || 'N/A'}. Totalt loggade trades: ${userTradeContext.totalTrades || 0}, WinRate: ${userTradeContext.winRate || 0}%]\n\n`;
@@ -455,6 +470,7 @@ app.post('/api/chat', async (req, res) => {
 
     res.json({
       text: response.text,
+      responseMode: mode,
       keyType,
       freeQueriesRemaining,
     });
@@ -622,13 +638,31 @@ Svara i strikt JSON-format med följande struktur:
 `;
     }
 
+    // Low timeframes (1m–5m) are execution: short text and concrete entry options.
+    // 15m and higher keep the full walkthrough.
+    const isLtf = /^(1m|2m|3m|5m)$/i.test(String(timeframe || '').trim());
+    if (isLtf) {
+      promptText += `
+[LÄGE: LTF-EXEKVERING (${timeframe})] Användaren vill ha handlingsbara entry-alternativ, inte en lång genomgång.
+- "fullAnalysisText": max 4 meningar. "identifiedConcepts": max 3 st, en mening var. "keyLevels": max 5.
+- Lägg till fältet "entryOptions" med 1–3 alternativ, eller en tom lista om ingen giltig setup finns just nu:
+  "entryOptions": [{ "model": "t.ex. Silver Bullet / 2022-modellen / Unicorn / SMT + FVG / OTE", "trigger": "vad som måste hända först", "entry": "pris", "stopLoss": "pris", "takeProfit": "pris (DOL)", "rr": 2.5, "validUntil": "t.ex. 11:00 NY (slutet av NY AM Silver Bullet)" }]
+- Rangordna alternativen: bäst först. Hitta inte på setups för att fylla listan.`;
+    } else {
+      promptText += `
+[LÄGE: HTF/STRUKTUR (${timeframe || 'okänd'})] Full genomgång är rimlig, men utan utfyllnad. Fältet "entryOptions" kan utelämnas.`;
+    }
+
     parts.push({ text: promptText });
 
     const response = await aiClient.models.generateContent({
       model: 'gemini-3.6-flash',
       contents: { parts },
       config: {
-        systemInstruction: ICT_MENTOR_SYSTEM_INSTRUCTION + (await buildLiveMarketContext(currenciesForSymbol(symbol, symbolB))),
+        systemInstruction:
+          ICT_MENTOR_SYSTEM_INSTRUCTION +
+          (await buildLiveMarketContext(currenciesForSymbol(symbol, symbolB))) +
+          riskContextBlock(req.body.riskSnapshot),
         responseMimeType: 'application/json',
       },
     });

@@ -166,6 +166,16 @@ export interface ChartAnalysisResult {
     confidence: number;
     missingConfirmation?: string;
   };
+  /** Low-timeframe analyses (1m–5m): ranked, concrete entry alternatives. Empty = no valid setup now. */
+  entryOptions?: {
+    model: string;
+    trigger: string;
+    entry: string;
+    stopLoss: string;
+    takeProfit: string;
+    rr?: number;
+    validUntil?: string;
+  }[];
   /** ICT_PANEL when the screenshot carried the ICT Levels Panel table. */
   dataSource?: 'ICT_PANEL' | 'IMAGE_ONLY';
   psychologicalWarning?: string;
