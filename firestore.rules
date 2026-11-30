@@ -7,10 +7,9 @@ service cloud.firestore {
     }
     
     function isAdmin() {
-      return isAuthenticated() && (
-        request.auth.token.email == 'jonnyahlt@gmail.com' ||
-        request.auth.email == 'jonnyahlt@gmail.com'
-      );
+      return isAuthenticated() &&
+        request.auth.token.email == 'jonnyahlt@gmail.com' &&
+        request.auth.token.email_verified == true;
     }
     
     function isOwner(userId) {
@@ -23,6 +22,31 @@ service cloud.firestore {
       match /{document=**} {
         allow read, write: if isOwner(userId) || isAdmin();
       }
+    }
+
+    // Host Gemini key access. Read by the server with the user's own token.
+    // Only the admin can grant or revoke.
+    match /grants/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Free trial counter. The owner may only create it at 1 or raise it by
+    // exactly 1 (the server does this per AI request), so it can never be reset
+    // from the browser. The admin can reset it.
+    match /quota/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAdmin() || (
+        isOwner(userId) &&
+        request.resource.data.keys().hasOnly(['used']) &&
+        request.resource.data.used == 1
+      );
+      allow update: if isAdmin() || (
+        isOwner(userId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used']) &&
+        request.resource.data.used == resource.data.used + 1
+      );
+      allow delete: if isAdmin();
     }
   }
 }

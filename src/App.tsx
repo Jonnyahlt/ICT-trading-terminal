@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
 import { Navigation, TabType } from './components/Navigation';
 import { AIPartnerChat } from './components/AIPartnerChat';
@@ -22,7 +22,8 @@ import { Trade, ChatMessage, RiskSettings, GoalMilestone, WeeklyReport, SourceIt
 import { storage } from './utils/storage';
 import { getCurrentKillZoneInfo, calculateTradeMetrics } from './utils/ictUtils';
 import { auth, onAuthStateChanged, User } from './firebase';
-import { loadUserDataFromCloud, syncUserDataToCloud } from './utils/firebaseSync';
+import { loadUserDataFromCloud, syncUserDataToCloud, loadMyAccessFromCloud } from './utils/firebaseSync';
+import { postApi } from './utils/apiClient';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>('chat');
@@ -56,6 +57,7 @@ export default function App() {
   const [isAutoImportOpen, setIsAutoImportOpen] = useState(false);
 
   // Onboarding & Manual Modals
+  const appOpenedAtRef = useRef<number>(Date.now());
   const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => {
     return localStorage.getItem('hasSeenOnboarding') !== 'true';
   });
@@ -93,6 +95,10 @@ export default function App() {
               setCompactMode(cloudData.userApiSettings.compactMode);
             }
           }
+          // Grant and quota are server-controlled; show the real values.
+          loadMyAccessFromCloud(user).then((access) =>
+            setUserApiSettings((prev) => ({ ...prev, ...access }))
+          );
         } else {
           // Initial migration: upload current local data to new cloud account
           syncUserDataToCloud(user, {
@@ -170,10 +176,13 @@ export default function App() {
     const intervalMs = (disciplineSettings.inactivityMinutes || 30) * 60 * 1000;
     const checkTimer = setInterval(() => {
       const now = Date.now();
-      const last = lastCheckTimestamp || 0;
+      // First-time visitors have no previous check: count from when the app was opened,
+      // so the check does not pop up seconds after the guided tour.
+      const last = lastCheckTimestamp || appOpenedAtRef.current;
 
-      // Do not trigger if currently snoozed
+      // Do not trigger if currently snoozed or while another overlay is in front
       if (snoozedUntil && now < snoozedUntil) return;
+      if (isOnboardingOpen || showLandingPage || isPreSessionModalOpen) return;
 
       if (now - last >= intervalMs && !isMindsetModalOpen) {
         setMindsetTriggerReason('INACTIVITY');
@@ -189,6 +198,9 @@ export default function App() {
     lastCheckTimestamp,
     snoozedUntil,
     isMindsetModalOpen,
+    isOnboardingOpen,
+    showLandingPage,
+    isPreSessionModalOpen,
   ]);
 
   useEffect(() => {
@@ -443,33 +455,26 @@ export default function App() {
       const metrics = calculateTradeMetrics(trades);
       const currentAcc = accounts.find((a) => a.id === activeAccountId);
 
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: sanitizedHistory,
-          imagesBase64: imagesArray,
-          imageBase64: imagesArray?.[0],
-          mentorName: mentorProfile.name,
-          mentorTitle: mentorProfile.title,
-          personalityId: mentorProfile.personalityId || 'STANDARD_ICT',
-          coreSources: mentorProfile.coreSources.filter((s) => s.isActive),
-          sources: activeSources,
-          mentorMemories: mentorProfile.memories,
-          language: mentorProfile.language || 'sv',
-          userTradeContext: {
-            accountBalance: currentAcc ? currentAcc.balance : riskSettings.accountBalance,
-            accountName: currentAcc?.name,
-            killZoneStatus: killZoneInfo.activeZone,
-            totalTrades: metrics.totalTrades,
-            winRate: metrics.winRatePct,
-          },
-          userApiKey: userApiSettings.userApiKey,
-          userEmail: currentUser?.email || undefined,
-          userId: currentUser?.uid || undefined,
-          grantedHostApiKeyAccess: userApiSettings.grantedHostApiKeyAccess,
-          freeQueriesUsed: userApiSettings.freeQueriesUsed || 0,
-        }),
+      const response = await postApi('/api/chat', {
+        messages: sanitizedHistory,
+        imagesBase64: imagesArray,
+        imageBase64: imagesArray?.[0],
+        mentorName: mentorProfile.name,
+        mentorTitle: mentorProfile.title,
+        personalityId: mentorProfile.personalityId || 'STANDARD_ICT',
+        coreSources: mentorProfile.coreSources.filter((s) => s.isActive),
+        sources: activeSources,
+        mentorMemories: mentorProfile.memories,
+        language: mentorProfile.language || 'sv',
+        userTradeContext: {
+          accountBalance: currentAcc ? currentAcc.balance : riskSettings.accountBalance,
+          accountName: currentAcc?.name,
+          killZoneStatus: killZoneInfo.activeZoneLabel,
+          totalTrades: metrics.totalTrades,
+          winRate: metrics.winRatePct,
+        },
+        userApiKey: userApiSettings.userApiKey,
+        userId: currentUser?.uid || undefined,
       });
 
       if (response.status === 403) {
@@ -484,6 +489,7 @@ export default function App() {
           setChatMessages((prev) => [...prev, limitMsg]);
           return;
         }
+        throw new Error(errData.error || errData.message || 'Åtkomst nekad.');
       }
 
       if (!response.ok) {

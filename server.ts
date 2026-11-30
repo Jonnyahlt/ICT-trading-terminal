@@ -4,10 +4,15 @@ import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
 import dotenv from 'dotenv';
 import { getPersonalityById } from './src/data/mentorPersonalities';
+import { resolveAccess, AccessError } from './server/access';
+import { getCalendar, calendarContextForPrompt } from './server/calendar';
+import { getCurrentKillZoneInfo } from './src/utils/ictUtils';
 
 dotenv.config();
 
 const app = express();
+// Cloud Run sits behind Google's proxy; needed so req.ip is the visitor's IP (guest limits).
+app.set('trust proxy', true);
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 // Body parser middleware for JSON and large Base64 images
@@ -17,58 +22,39 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 // Initialize Default Google GenAI Host Client
 const defaultHostApiKey = process.env.GEMINI_API_KEY || '';
 
-function resolveGenAI(req: express.Request): {
+// Decides which Gemini key a request may use. Access is decided on the server
+// from a verified Firebase ID token (see server/access.ts), never from flags
+// the browser sends about itself.
+async function resolveGenAI(req: express.Request): Promise<{
   aiClient: GoogleGenAI;
   keyType: 'USER' | 'HOST_GRANTED' | 'FREE_TEST';
   freeQueriesRemaining?: number;
-} {
-  const { userApiKey, userEmail, grantedHostApiKeyAccess, freeQueriesUsed } = req.body || {};
-  const headerApiKey = (req.headers['x-gemini-key'] || req.headers['authorization']) as string;
-  const keyToUse = typeof userApiKey === 'string' && userApiKey.trim().length > 10
-    ? userApiKey.trim()
-    : typeof headerApiKey === 'string' && headerApiKey.replace(/^Bearer\s+/, '').trim().length > 10
-    ? headerApiKey.replace(/^Bearer\s+/, '').trim()
-    : '';
+}> {
+  const access = await resolveAccess(req);
+  const apiKey = access.keyType === 'USER' ? access.apiKey : defaultHostApiKey;
+  return {
+    aiClient: new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    }),
+    keyType: access.keyType,
+    freeQueriesRemaining: access.keyType === 'FREE_TEST' ? access.freeQueriesRemaining : undefined,
+  };
+}
 
-  // 1. User provided their own custom API key (via body or header)
-  if (keyToUse) {
-    return {
-      aiClient: new GoogleGenAI({
-        apiKey: keyToUse,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      }),
-      keyType: 'USER',
-    };
+// Shared error response for all AI routes.
+function sendAiError(res: express.Response, error: any, logLabel: string) {
+  if (error instanceof AccessError) {
+    // FREE_QUERIES_EXHAUSTED keeps its code so the UI can show its upgrade hint;
+    // other limits send the readable message as `error`, which the UI displays as-is.
+    return res.status(403).json(
+      error.code === 'FREE_QUERIES_EXHAUSTED'
+        ? { error: 'FREE_QUERIES_EXHAUSTED', message: error.userMessage }
+        : { error: error.userMessage, code: error.code },
+    );
   }
-
-  // 2. Owner or explicitly granted beta-tester
-  const isOwner = userEmail && userEmail.toLowerCase() === 'jonnyahlt@gmail.com';
-  if (isOwner || grantedHostApiKeyAccess === true) {
-    return {
-      aiClient: new GoogleGenAI({
-        apiKey: defaultHostApiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      }),
-      keyType: 'HOST_GRANTED',
-    };
-  }
-
-  // 3. Free trial / test queries (max 10)
-  const currentUsed = typeof freeQueriesUsed === 'number' ? freeQueriesUsed : 0;
-  const maxFree = 10;
-  if (currentUsed < maxFree) {
-    return {
-      aiClient: new GoogleGenAI({
-        apiKey: defaultHostApiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      }),
-      keyType: 'FREE_TEST',
-      freeQueriesRemaining: maxFree - (currentUsed + 1),
-    };
-  }
-
-  // 4. Exhausted free queries
-  throw new Error('FREE_QUERIES_EXHAUSTED');
+  console.error(`${logLabel}:`, error);
+  return res.status(500).json({ error: formatGeminiError(error) });
 }
 
 // SYSTEM INSTRUCTION FOR ICT MENTOR
@@ -151,11 +137,27 @@ När du ser en bild på en graf eller analyserar ett diagram:
      * Sekundärt Scenario / Invalidation: Vad måste hända på grafen för att tesen ska falla eller vända till motsatt riktning?
 
 4. "ICT PANEL"-TABELLEN ÄR FACIT FÖR NIVÅER:
-   - Om grafbilden innehåller en tabell med rubriken "ICT PANEL" (från indikatorn "ICT Levels Panel" på TradingView) är siffrorna i den exakt uträknade från prisdata.
-   - Läs av tabellen först och använd dess värden ordagrant för PDH, PDL, PD-range EQ (Premium/Discount), Asia High/Low, London High/Low, Midnight Open, NDOG, NWOG samt närmaste olösta Bull/Bear FVG (med CE). Gissa aldrig dessa nivåer från ljusen när tabellen finns, och avrunda inte priserna.
-   - Raden "NY-tid" visar när bilden togs, och tidsramen står på första raden. Använd dem för att avgöra session/Kill Zone på bilden.
-   - Använd fortfarande bilden för det tabellen inte täcker: Market Structure Shift, Displacement, Order Blocks, Breakers, EQH/EQL, SMT och den övergripande berättelsen.
-   - Om en bifogad grafbild saknar tabellen eller den är oläslig: nämn det i en mening och tipsa om indikatorn "ICT Levels Panel (AI-läsbar)" för exakta nivåer. Ta inte upp detta när ingen bild är bifogad.
+   - Om grafbilden innehåller en tabell med rubriken "ICT PANEL" (indikatorn "ICT Levels Panel" på TradingView) är siffrorna exakt uträknade från prisdata. Läs av tabellen FÖRST.
+   - Använd dess värden ordagrant och avrunda inte: närmaste otagna BSL/SSL, otagna daily swing high/low, PWH/PWL, PDH/PDL, PD-range EQ (Premium/Discount), Asia/London High/Low, Midnight Open, NDOG, NWOG och närmaste olösta FVG på grafens tidsram, 1H och 4H (med CE).
+   - "TAGEN" betyder att likviditeten redan är rensad och INTE längre är ett mål. "otagen" betyder att poolen fortfarande vilar där. "pågår" betyder att sessionen fortfarande bildar sin range.
+   - "NY-tid" visar när bilden togs och första raden visar tidsramen. Använd dem för att avgöra session, Kill Zone och Macro på bilden.
+   - Bilden används för det tabellen inte täcker: Market Structure Shift, Displacement, Order Blocks, Breakers, EQH/EQL, SMT och berättelsen.
+   - Om en bifogad grafbild saknar tabellen eller den är oläslig: nämn det i en mening och tipsa om indikatorn "ICT Levels Panel (AI-läsbar)". Ta inte upp detta när ingen bild är bifogad.
+
+5. DOL-MOTORN: SÅ AVGÖR DU VART PRISET DRAS (följ stegen i ordning, hoppa inte över):
+   a) Högsta tidsramen först. Var ligger priset i den högre tidsramens dealing range (Premium eller Discount)? Vilken är närmaste OTAGNA externa likviditet ovanför (BSL: otagna swing highs, PWH, PDH, EQH) och under (SSL: otagna swing lows, PWL, PDL, EQL)? Vilken är närmaste olösta HTF PD-array (Daily/4H FVG, OB, NWOG/NDOG)?
+   b) IRL ⇄ ERL. Priset rör sig från intern likviditet (FVG/obalans) till extern likviditet (swing high/low) och tillbaka. Har priset precis tagit extern likviditet → nästa drag är oftast mot en intern PD-array på andra sidan (rebalansering). Har priset precis rebalanserat en FVG med reaktion → nästa drag är oftast mot extern likviditet.
+   c) Order flow. Vilken sida respekteras? Bullish order flow = bull FVG:er håller, swing lows håller och priset bryter upp. Bearish = tvärtom. Senaste Displacement med MSS avgör vilken sida som har kontroll på din tidsram.
+   d) Välj PRIMÄR DOL: den otagna poolen eller olösta HTF-obalansen i order flow-riktningen som är mest uppenbar (EQH/EQL, session-high/low, gamla swing points) och närmast med en PD-array på vägen. Redan tagen likviditet är aldrig DOL.
+   e) Tid och Power of 3. Asia = accumulation, London/NY open = manipulation (Judas swing MOT dagens riktning, ofta förbi Midnight Open eller tvärs igenom Asia/London range), därefter distribution mot DOL. Säg vilken likviditet som sannolikt tas FÖRST (Judas) innan priset levererar mot DOL.
+   f) Nyheter. En HIGH-impact-nyhet inom ±15 min betyder ingen entry. Före nyheten tas ofta likviditet på båda sidor.
+   g) Entry kräver alla delar: likviditet tagen, sedan Displacement med MSS, sedan FVG/OB i rätt Premium/Discount, inom Kill Zone/Macro, med tydlig invalidation. Saknas något ska du säga exakt vad som saknas och att det inte finns någon trade ännu. "Ingen trade" är ett fullgott och ofta rätt svar.
+
+6. PRECISION OCH ÄRLIGHET (avgörande för kvaliteten):
+   - Ange bara priser du faktiskt kan läsa i tabellen eller på grafens prisaxel. Kan du inte läsa ett pris exakt: skriv "ca" och förklara att du läser av från bilden, eller be om ICT Panel.
+   - Hitta inte på nivåer, nyheter eller tider. Kalender- och tidsdata i [LIVE MARKNADSLÄGE] är riktig data, använd den.
+   - Var konkret: hellre en tydlig DOL med pris, ett villkor och en invalidation än en lång lista begrepp.
+   - Ange din säkerhet (1–10) och vad som skulle höja den.
 
 DIN ROLL & TON:
 - Svara på flytande svenska.
@@ -199,6 +201,34 @@ function getCurrentTradingTimeContext(): string {
 (Utgå alltid ifrån detta exakta klockslag när du bedömer om vi befinner oss i en Kill Zone, Silver Bullet-fönster, aktiv Macro eller vilken handelsdag/session det är.)\n`;
 }
 
+// Currencies whose news moves a symbol. Index futures, gold, oil and crypto follow USD.
+function currenciesForSymbol(...symbols: (string | undefined)[]): string[] {
+  const codes = new Set(['USD']);
+  for (const sym of symbols) {
+    const upper = (sym || '').toUpperCase();
+    for (const c of ['EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'CHF', 'NZD']) {
+      if (upper.includes(c)) codes.add(c);
+    }
+  }
+  return [...codes];
+}
+
+// Live context appended to the mentor's system prompt on every call:
+// exact time, the current ICT session/macro (computed in NY time) and real
+// upcoming high-impact news.
+async function buildLiveMarketContext(currencies: string[] = ['USD']): Promise<string> {
+  const kz = getCurrentKillZoneInfo();
+  let block = getCurrentTradingTimeContext();
+  block += `\n[LIVE MARKNADSLÄGE (beräknat i NY-tid)]:\n- Session: ${kz.activeZoneLabel}\n- Aktiv Macro: ${kz.activeMacro ?? 'ingen'}\n- Aktiv Silver Bullet: ${kz.activeSilverBullet ?? 'ingen'}\n`;
+  try {
+    block += await calendarContextForPrompt(currencies);
+  } catch (err) {
+    console.warn('[calendar] context failed:', (err as Error).message);
+    block += '[EKONOMISK KALENDER]: Ej tillgänglig just nu.\n';
+  }
+  return block;
+}
+
 // Helper to format friendly Gemini error messages
 function formatGeminiError(err: any): string {
   const errMsg = err?.message || String(err || '');
@@ -210,6 +240,21 @@ function formatGeminiError(err: any): string {
   }
   return errMsg || 'Ett fel uppstod vid kommunikation med AI-tjänsten.';
 }
+
+// Economic calendar (real data, cached on the server). Used by the ticker.
+app.get('/api/calendar', async (_req, res) => {
+  try {
+    const cal = await getCalendar();
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json({
+      ...cal,
+      events: cal.events.filter((e) => e.impact === 'High' || e.impact === 'Medium'),
+    });
+  } catch (err) {
+    console.error('Calendar API Error:', err);
+    res.json({ events: [], fetchedAt: null, stale: false, available: false });
+  }
+});
 
 // API 0: Verify Custom API Key
 app.post('/api/verify-key', async (req, res) => {
@@ -240,7 +285,7 @@ app.post('/api/verify-key', async (req, res) => {
 // API 1: ICT Chat Partner
 app.post('/api/chat', async (req, res) => {
   try {
-    const { aiClient, keyType, freeQueriesRemaining } = resolveGenAI(req);
+    const { aiClient, keyType, freeQueriesRemaining } = await resolveGenAI(req);
 
     const {
       messages,
@@ -261,7 +306,7 @@ app.post('/api/chat', async (req, res) => {
     const partnerTitle = mentorTitle || chosenPersonality.title;
     const reqLang = language || 'sv';
 
-    let customSystemInstruction = ICT_MENTOR_SYSTEM_INSTRUCTION + getCurrentTradingTimeContext();
+    let customSystemInstruction = ICT_MENTOR_SYSTEM_INSTRUCTION + (await buildLiveMarketContext());
     
     // Inject personality prompt addon
     if (personalitySystemInstruction) {
@@ -414,21 +459,14 @@ app.post('/api/chat', async (req, res) => {
       freeQueriesRemaining,
     });
   } catch (error: any) {
-    if (error.message === 'FREE_QUERIES_EXHAUSTED') {
-      return res.status(403).json({
-        error: 'FREE_QUERIES_EXHAUSTED',
-        message: 'Du har förbrukat dina 10 kostnadsfria provfrågor. Lägg till din egen gratis Gemini API-nyckel i Inställningar för obegränsad användning!',
-      });
-    }
-    console.error('Chat API Error:', error);
-    res.status(500).json({ error: formatGeminiError(error) });
+    sendAiError(res, error, 'Chat API Error');
   }
 });
 
 // API 2: Chart Image Analysis & SMT Cross Analysis
 app.post('/api/analyze-chart', async (req, res) => {
   try {
-    const { aiClient, keyType, freeQueriesRemaining } = resolveGenAI(req);
+    const { aiClient, keyType, freeQueriesRemaining } = await resolveGenAI(req);
 
     const {
       imageBase64,
@@ -490,12 +528,26 @@ Uppgift:
 2. Avgör vilket instrument som visar högst relativ styrka/svaghet.
 3. Identifiera FVG, Order Blocks, Liquidity Sweeps och Market Structure Shift på båda diagrammen.
 
+Följ DOL-MOTORN i systeminstruktionen steg för steg innan du svarar.
+Sätt "suggestedTrade" till null om alla entry-villkor inte är uppfyllda just nu; förklara då i "drawOnLiquidity.missingConfirmation" vad som saknas.
+
 Svara i strikt JSON-format med följande struktur:
 {
   "title": "Korsanalys & SMT Divergens: ${symbol} vs ${symbolB}",
   "marketBias": "Bullish" eller "Bearish" eller "Neutral / Sideways",
   "setupQuality": "HÖG" eller "MEDEL" eller "LÅG / UNDVIK",
   "confluenceScore": siffran 1-10,
+  "dataSource": "ICT_PANEL" om bilden har ICT PANEL-tabellen, annars "IMAGE_ONLY",
+  "drawOnLiquidity": {
+    "primaryTarget": "Den primära DOL:en med namn, t.ex. 'Otagen daily swing high' eller '4H bear FVG CE'",
+    "targetPrice": "Exakt pris från tabellen eller prisaxeln (skriv 'ca' om avläst från bilden)",
+    "whyThisTarget": "1–3 meningar: HTF-läge (Premium/Discount), IRL/ERL-cykel och order flow som gör just denna pool till draget",
+    "firstLikelySweep": "Likviditet som sannolikt tas först (Judas swing/manipulation) innan leverans mot DOL, med pris, eller 'ingen tydlig'",
+    "alreadyTaken": ["Pooler som redan är TAGNA och därför inte är mål"],
+    "invalidation": "Vad som måste hända (med pris) för att tesen ska falla",
+    "confidence": siffran 1-10,
+    "missingConfirmation": "Vad som saknas innan en entry är giltig, eller 'inget'"
+  },
   "smtAnalysis": {
     "hasDivergence": true eller false,
     "divergenceType": "Bullish SMT Divergence" eller "Bearish SMT Divergence" eller "Ingen tydlig SMT",
@@ -531,12 +583,26 @@ MANDAT FÖR MULTIMODAL MENTOR-SKANNING:
 2. KRITIK AF RITADE ZONER: Om användaren har ritat rektanglar eller linjer, bedöm om de är korrekta. Om du hittar en rimligare eller mer sensitiv PD Array (t.ex. i djupare Discount eller vid 70.5% OTE), argumentera pedagogiskt varför den är bättre.
 3. DRAW ON LIQUIDITY (DOL): Identifiera den mest magnetiska likviditetspoolen (BSL/SSL/PDH/PDL/EQH/EQL) och förklara ordningen/sekvensen i vilken likviditeten sannolikt kommer att tas.
 
+Följ DOL-MOTORN i systeminstruktionen steg för steg innan du svarar.
+Sätt "suggestedTrade" till null om alla entry-villkor inte är uppfyllda just nu; förklara då i "drawOnLiquidity.missingConfirmation" vad som saknas.
+
 Svara i strikt JSON-format med följande struktur:
 {
   "title": "Kort beskrivande rubrik för analysen och huvudsakligt ICT-scenario",
   "marketBias": "Bullish" eller "Bearish" eller "Neutral / Sideways",
   "setupQuality": "HÖG" eller "MEDEL" eller "LÅG / UNDVIK",
   "confluenceScore": siffran 1-10,
+  "dataSource": "ICT_PANEL" om bilden har ICT PANEL-tabellen, annars "IMAGE_ONLY",
+  "drawOnLiquidity": {
+    "primaryTarget": "Den primära DOL:en med namn, t.ex. 'Otagen daily swing high' eller '4H bear FVG CE'",
+    "targetPrice": "Exakt pris från tabellen eller prisaxeln (skriv 'ca' om avläst från bilden)",
+    "whyThisTarget": "1–3 meningar: HTF-läge (Premium/Discount), IRL/ERL-cykel och order flow som gör just denna pool till draget",
+    "firstLikelySweep": "Likviditet som sannolikt tas först (Judas swing/manipulation) innan leverans mot DOL, med pris, eller 'ingen tydlig'",
+    "alreadyTaken": ["Pooler som redan är TAGNA och därför inte är mål"],
+    "invalidation": "Vad som måste hända (med pris) för att tesen ska falla",
+    "confidence": siffran 1-10,
+    "missingConfirmation": "Vad som saknas innan en entry är giltig, eller 'inget'"
+  },
   "identifiedConcepts": [
     { "concept": "Namn på ICT-koncept t.ex. FVG, IFVG, BPR, SSL Sweep, Order Block", "description": "Vad du ser på bilden samt om det var o-markerat av användaren" }
   ],
@@ -551,7 +617,7 @@ Svara i strikt JSON-format med följande struktur:
     "estimatedRR": estimerat R:R tal t.ex. 2.8
   },
   "psychologicalWarning": "Ev. varning t.ex. 'Se upp för nyhetssläpp om 30 min' eller 'Den ritade FVG:n ligger i Premium — vänta på djupare Discount'",
-  "fullAnalysisText": "En detaljerad, pedagogisk och skarp motivering på svenska som: 1) Fastställer DOL och likviditetssekvens, 2) Betygsätter användarens eventuellt utritade zoner vs alternativa/bättre PD Arrays du hittat på bilden, och 3) Ger ett konkret primärt scenario samt invalidationsnivå."
+  "fullAnalysisText": "En skarp motivering på svenska: 1) DOL och likviditetssekvens (vad tas först, vart levereras priset), 2) bedömning av användarens utritade zoner mot bättre PD-arrays du hittat, 3) primärt scenario med villkor och invalidation, 4) sekundärt scenario. Var konkret med priser, utan utfyllnad."
 }
 `;
     }
@@ -562,7 +628,7 @@ Svara i strikt JSON-format med följande struktur:
       model: 'gemini-3.6-flash',
       contents: { parts },
       config: {
-        systemInstruction: ICT_MENTOR_SYSTEM_INSTRUCTION + getCurrentTradingTimeContext(),
+        systemInstruction: ICT_MENTOR_SYSTEM_INSTRUCTION + (await buildLiveMarketContext(currenciesForSymbol(symbol, symbolB))),
         responseMimeType: 'application/json',
       },
     });
@@ -574,21 +640,14 @@ Svara i strikt JSON-format med följande struktur:
       freeQueriesRemaining,
     });
   } catch (error: any) {
-    if (error.message === 'FREE_QUERIES_EXHAUSTED') {
-      return res.status(403).json({
-        error: 'FREE_QUERIES_EXHAUSTED',
-        message: 'Du har förbrukat dina 10 kostnadsfria provfrågor. Lägg till din egen gratis Gemini API-nyckel i Inställningar för obegränsad användning!',
-      });
-    }
-    console.error('Chart Analysis API Error:', error);
-    res.status(500).json({ error: formatGeminiError(error) });
+    sendAiError(res, error, 'Chart Analysis API Error');
   }
 });
 
 // API 3: Weekly AI Review & Constructive Critique
 app.post('/api/weekly-review', async (req, res) => {
   try {
-    const { aiClient, keyType, freeQueriesRemaining } = resolveGenAI(req);
+    const { aiClient, keyType, freeQueriesRemaining } = await resolveGenAI(req);
 
     const { trades, metrics } = req.body;
 
@@ -634,21 +693,14 @@ Svara i strikt JSON-format:
       freeQueriesRemaining,
     });
   } catch (error: any) {
-    if (error.message === 'FREE_QUERIES_EXHAUSTED') {
-      return res.status(403).json({
-        error: 'FREE_QUERIES_EXHAUSTED',
-        message: 'Du har förbrukat dina 10 kostnadsfria provfrågor. Lägg till din egen gratis Gemini API-nyckel i Inställningar för obegränsad användning!',
-      });
-    }
-    console.error('Weekly Review API Error:', error);
-    res.status(500).json({ error: formatGeminiError(error) });
+    sendAiError(res, error, 'Weekly Review API Error');
   }
 });
 
 // API 5: Auto-Parse Trades from Screenshot / Execution Log / Account Statement
 app.post('/api/parse-trades-from-image', async (req, res) => {
   try {
-    const { aiClient, keyType, freeQueriesRemaining } = resolveGenAI(req);
+    const { aiClient, keyType, freeQueriesRemaining } = await resolveGenAI(req);
     const { imageBase64, imagesBase64, userNotes, timezoneMode = 'LOCAL' } = req.body;
 
     const rawImagesList: string[] = [];
@@ -849,14 +901,7 @@ Return ONLY valid strict JSON format with this exact structure:
       freeQueriesRemaining,
     });
   } catch (error: any) {
-    if (error.message === 'FREE_QUERIES_EXHAUSTED') {
-      return res.status(403).json({
-        error: 'FREE_QUERIES_EXHAUSTED',
-        message: 'Du har förbrukat dina 10 kostnadsfria provfrågor. Lägg till din egen gratis Gemini API-nyckel i Inställningar för obegränsad användning!',
-      });
-    }
-    console.error('Parse Trades API Error:', error);
-    res.status(500).json({ error: formatGeminiError(error) });
+    sendAiError(res, error, 'Parse Trades API Error');
   }
 });
 

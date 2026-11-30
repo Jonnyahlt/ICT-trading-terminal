@@ -44,7 +44,8 @@ export const Navigation: React.FC<NavigationProps> = ({
                 <span>{tab.label}</span>
                 {tab.badge && (
                   <span
-                    className={`px-2 py-0.5 text-[10px] font-extrabold rounded-full ${
+                    /* Count badges always show; label badges ("Vision AI") only where there is room. */
+                    className={`px-2 py-0.5 text-[10px] font-extrabold rounded-full ${/^\d+$/.test(tab.badge) ? '' : 'hidden 2xl:inline'} ${
                       isActive ? 'bg-cyan-400/25 text-cyan-200 border border-cyan-400/40' : 'bg-slate-800 text-slate-400'
                     }`}
                   >

@@ -338,7 +338,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 Funktionsöversikt
               </span>
               <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
-                Allt du behöver för institutuionell precision
+                Allt du behöver för institutionell precision
               </h2>
               <p className="text-slate-400 text-sm">
                 Inget kladd, inga gissningar. Byggt efter Michael J. Huddlestons ICT-principer för systematisk riskhantering och edge.

@@ -62,19 +62,32 @@ export interface AdminUserInfo {
   updatedAt?: string;
 }
 
+// Host-key grants live in /grants/{uid} (only the admin can write) and the
+// free-query counter in /quota/{uid} (Firestore rules only allow +1, admin can
+// reset). The server reads both, so nothing in the user's own document can
+// unlock the host key.
+
 export const getAllUsersFromCloud = async (): Promise<AdminUserInfo[]> => {
   try {
-    const usersCol = collection(db, 'users');
-    const snap = await getDocs(usersCol);
+    const [usersSnap, grantsSnap, quotaSnap] = await Promise.all([
+      getDocs(collection(db, 'users')),
+      getDocs(collection(db, 'grants')).catch(() => null),
+      getDocs(collection(db, 'quota')).catch(() => null),
+    ]);
+    const grants = new Map<string, boolean>();
+    grantsSnap?.forEach((d) => grants.set(d.id, (d.data() as any).hostAccess === true));
+    const quota = new Map<string, number>();
+    quotaSnap?.forEach((d) => quota.set(d.id, Number((d.data() as any).used) || 0));
+
     const userList: AdminUserInfo[] = [];
-    snap.forEach((d) => {
+    usersSnap.forEach((d) => {
       const data = d.data() as any;
       userList.push({
         uid: d.id,
         email: data.email || 'Okänd e-post',
         userApiKey: data.userApiSettings?.userApiKey,
-        grantedHostApiKeyAccess: data.userApiSettings?.grantedHostApiKeyAccess || false,
-        freeQueriesUsed: data.userApiSettings?.freeQueriesUsed || 0,
+        grantedHostApiKeyAccess: grants.get(d.id) || false,
+        freeQueriesUsed: quota.get(d.id) || 0,
         updatedAt: data.updatedAt,
       });
     });
@@ -87,12 +100,7 @@ export const getAllUsersFromCloud = async (): Promise<AdminUserInfo[]> => {
 
 export const updateUserHostAccessInCloud = async (targetUid: string, granted: boolean) => {
   try {
-    const userDocRef = doc(db, 'users', targetUid);
-    await setDoc(userDocRef, {
-      userApiSettings: {
-        grantedHostApiKeyAccess: granted,
-      }
-    }, { merge: true });
+    await setDoc(doc(db, 'grants', targetUid), { hostAccess: granted }, { merge: true });
   } catch (err) {
     console.error('Error updating host access in cloud:', err);
   }
@@ -100,13 +108,22 @@ export const updateUserHostAccessInCloud = async (targetUid: string, granted: bo
 
 export const resetUserFreeQueriesInCloud = async (targetUid: string) => {
   try {
-    const userDocRef = doc(db, 'users', targetUid);
-    await setDoc(userDocRef, {
-      userApiSettings: {
-        freeQueriesUsed: 0,
-      }
-    }, { merge: true });
+    await setDoc(doc(db, 'quota', targetUid), { used: 0 });
   } catch (err) {
     console.error('Error resetting free queries:', err);
   }
+};
+
+/** The signed-in user's own grant and quota, for display in Settings. */
+export const loadMyAccessFromCloud = async (
+  user: User
+): Promise<{ grantedHostApiKeyAccess: boolean; freeQueriesUsed: number }> => {
+  const [grantSnap, quotaSnap] = await Promise.all([
+    getDoc(doc(db, 'grants', user.uid)).catch(() => null),
+    getDoc(doc(db, 'quota', user.uid)).catch(() => null),
+  ]);
+  return {
+    grantedHostApiKeyAccess: grantSnap?.exists() ? (grantSnap.data() as any).hostAccess === true : false,
+    freeQueriesUsed: quotaSnap?.exists() ? Number((quotaSnap.data() as any).used) || 0 : 0,
+  };
 };
