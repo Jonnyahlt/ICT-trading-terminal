@@ -1,0 +1,6 @@
+{
+  "name": "ICT Trading Partner",
+  "description": "Din AI-partner och mentor för ICT-koncept: chart-analys, trade-loggning, beteendeanalys, veckorapporter och finansiell måluppföljning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

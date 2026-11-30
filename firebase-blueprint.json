@@ -1,0 +1,29 @@
+{
+  "entities": {
+    "users": {
+      "title": "User",
+      "description": "User profile, risk settings, mentor profile, and account data",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid"]
+    },
+    "trades": {
+      "title": "Trade",
+      "description": "ICT Trades logged by user",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "date": { "type": "string" },
+        "asset": { "type": "string" },
+        "pnl": { "type": "number" }
+      },
+      "required": ["id", "userId"]
+    }
+  }
+}
