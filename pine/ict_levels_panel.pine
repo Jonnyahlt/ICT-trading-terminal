@@ -1,0 +1,144 @@
+//@version=6
+// ICT Levels Panel — skriver ut exakta ICT-nivåer i en tabell på grafen.
+// Tanken: skärmdumpen du redan laddar upp i ICT Trading Partner innehåller då
+// exakta siffror, som AI:n läser av i stället för att gissa nivåer från pixlar.
+indicator("ICT Levels Panel (AI-läsbar)", shorttitle = "ICT Panel", overlay = true, max_boxes_count = 60)
+
+// ── Inställningar ─────────────────────────────────────────────
+tz          = input.string("America/New_York", "Tidszon (ICT definierar allt i NY-tid)")
+showLevels  = input.bool(true, "Rita nivålinjer")
+showFvg     = input.bool(true, "Rita olösta FVG")
+minFvgTicks = input.int(4, "Min FVG-storlek (ticks)", minval = 0)
+tablePos    = input.string("Höger upp", "Tabellposition", options = ["Höger upp", "Höger ner", "Vänster upp", "Vänster ner"])
+textSize    = input.string("Normal", "Textstorlek", options = ["Liten", "Normal", "Stor"])
+
+// ── Högre tidsramar: PDH/PDL, NDOG, NWOG ──────────────────────
+[pdh, pdl, dOpen, prevDClose] = request.security(syminfo.tickerid, "D", [high[1], low[1], open, close[1]], lookahead = barmerge.lookahead_on)
+[wOpen, prevWClose] = request.security(syminfo.tickerid, "W", [open, close[1]], lookahead = barmerge.lookahead_on)
+
+// ── Sessioner (NY-tid) ────────────────────────────────────────
+inAsia   = not na(time(timeframe.period, "2000-2359", tz))
+inLondon = not na(time(timeframe.period, "0200-0500", tz))
+
+var float asiaH = na
+var float asiaL = na
+var float lonH  = na
+var float lonL  = na
+
+if inAsia
+    asiaH := inAsia[1] ? math.max(asiaH, high) : high
+    asiaL := inAsia[1] ? math.min(asiaL, low) : low
+if inLondon
+    lonH := inLondon[1] ? math.max(lonH, high) : high
+    lonL := inLondon[1] ? math.min(lonL, low) : low
+
+// ── NY Midnight Open ──────────────────────────────────────────
+var float midOpen = na
+if dayofweek(time, tz) != dayofweek(time[1], tz)
+    midOpen := open
+
+// ── Fair Value Gaps på grafens tidsram ────────────────────────
+type Fvg
+    float top
+    float bot
+    bool  bull
+    box   bx
+
+var array<Fvg> fvgs = array.new<Fvg>()
+minSize = minFvgTicks * syminfo.mintick
+
+// Ta bort FVG:er som fyllts helt
+if fvgs.size() > 0
+    for i = fvgs.size() - 1 to 0
+        f = fvgs.get(i)
+        filled = f.bull ? low <= f.bot : high >= f.top
+        if filled
+            if not na(f.bx)
+                f.bx.delete()
+            fvgs.remove(i)
+
+// Nya FVG:er
+if low > high[2] and low - high[2] >= minSize
+    b = showFvg ? box.new(bar_index - 2, low, bar_index, high[2], border_color = color.new(color.teal, 40), bgcolor = color.new(color.teal, 85), extend = extend.right) : na
+    fvgs.push(Fvg.new(low, high[2], true, b))
+if high < low[2] and low[2] - high >= minSize
+    b = showFvg ? box.new(bar_index - 2, low[2], bar_index, high, border_color = color.new(color.red, 40), bgcolor = color.new(color.red, 85), extend = extend.right) : na
+    fvgs.push(Fvg.new(low[2], high, false, b))
+
+// Begränsa antalet
+while fvgs.size() > 40
+    old = fvgs.shift()
+    if not na(old.bx)
+        old.bx.delete()
+
+// Närmaste olösta bullish FVG under (eller runt) priset och bearish över
+float bullTop = na
+float bullBot = na
+float bearTop = na
+float bearBot = na
+for f in fvgs
+    if f.bull and f.bot <= close
+        if na(bullTop) or f.top > bullTop
+            bullTop := f.top
+            bullBot := f.bot
+    if not f.bull and f.top >= close
+        if na(bearBot) or f.bot < bearBot
+            bearTop := f.top
+            bearBot := f.bot
+
+// ── Premium / Discount mot gårdagens range ────────────────────
+eq   = (pdh + pdl) / 2
+zone = close > eq ? "PREMIUM" : "DISCOUNT"
+
+// ── Plottar (syns även i Data Window och kan läsas maskinellt) ─
+lvlDisp = showLevels ? display.all : display.data_window
+plot(pdh,     "PDH",           color.new(color.orange, 0),  1, plot.style_linebr, display = lvlDisp)
+plot(pdl,     "PDL",           color.new(color.orange, 0),  1, plot.style_linebr, display = lvlDisp)
+plot(asiaH,   "Asia High",     color.new(color.purple, 0),  1, plot.style_linebr, display = lvlDisp)
+plot(asiaL,   "Asia Low",      color.new(color.purple, 0),  1, plot.style_linebr, display = lvlDisp)
+plot(lonH,    "London High",   color.new(color.blue, 0),    1, plot.style_linebr, display = lvlDisp)
+plot(lonL,    "London Low",    color.new(color.blue, 0),    1, plot.style_linebr, display = lvlDisp)
+plot(midOpen, "Midnight Open", color.new(color.gray, 0),    1, plot.style_linebr, display = lvlDisp)
+plot(eq,      "PD EQ",         color.new(color.silver, 50), 1, plot.style_linebr, display = display.data_window)
+plot(bullTop, "Bull FVG Top",  display = display.data_window)
+plot(bullBot, "Bull FVG Bot",  display = display.data_window)
+plot(bearTop, "Bear FVG Top",  display = display.data_window)
+plot(bearBot, "Bear FVG Bot",  display = display.data_window)
+
+// ── Tabellen som AI:n läser av ────────────────────────────────
+pos = switch tablePos
+    "Höger ner"   => position.bottom_right
+    "Vänster upp" => position.top_left
+    "Vänster ner" => position.bottom_left
+    => position.top_right
+sz = switch textSize
+    "Liten" => size.small
+    "Stor"  => size.large
+    => size.normal
+
+var table panel = table.new(pos, 2, 15, bgcolor = color.new(#0b1220, 5), border_width = 1, border_color = color.new(color.gray, 60))
+
+fmt(float v) => na(v) ? "–" : str.tostring(v, format.mintick)
+rng(float a, float b) => na(a) or na(b) ? "–" : fmt(math.min(a, b)) + " – " + fmt(math.max(a, b))
+fvgTxt(float t, float b) => na(t) ? "inga olösta" : fmt(b) + " – " + fmt(t) + "  (CE " + fmt((t + b) / 2) + ")"
+
+setRow(int r, string lbl, string val, color col) =>
+    table.cell(panel, 0, r, lbl, text_color = color.silver, text_size = sz, text_halign = text.align_left)
+    table.cell(panel, 1, r, val, text_color = col, text_size = sz, text_halign = text.align_right)
+
+if barstate.islast
+    setRow(0,  "ICT PANEL",        syminfo.ticker + "  " + timeframe.period, color.white)
+    setRow(1,  "NY-tid",           str.format_time(timenow, "yyyy-MM-dd HH:mm", tz), color.white)
+    setRow(2,  "Pris",             fmt(close), color.white)
+    setRow(3,  "PDH",              fmt(pdh), color.orange)
+    setRow(4,  "PDL",              fmt(pdl), color.orange)
+    setRow(5,  "PD-range EQ",      fmt(eq) + "  → " + zone, zone == "PREMIUM" ? color.red : color.teal)
+    setRow(6,  "Asia High",        fmt(asiaH), color.purple)
+    setRow(7,  "Asia Low",         fmt(asiaL), color.purple)
+    setRow(8,  "London High",      fmt(lonH), color.blue)
+    setRow(9,  "London Low",       fmt(lonL), color.blue)
+    setRow(10, "Midnight Open",    fmt(midOpen) + (na(midOpen) ? "" : close > midOpen ? "  (pris över)" : "  (pris under)"), color.white)
+    setRow(11, "NDOG",             rng(prevDClose, dOpen), color.yellow)
+    setRow(12, "NWOG",             rng(prevWClose, wOpen), color.yellow)
+    setRow(13, "Bull FVG ↓ (" + timeframe.period + ")", fvgTxt(bullTop, bullBot), color.teal)
+    setRow(14, "Bear FVG ↑ (" + timeframe.period + ")", fvgTxt(bearTop, bearBot), color.red)
