@@ -177,7 +177,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="pt-6 border-t border-slate-800/80 flex flex-wrap items-center gap-6 text-xs text-slate-400">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="w-5 h-5 text-cyan-400" />
-                    <span><strong>100% Kryptering</strong> & Integritet</span>
+                    <span><strong>Mentorteam</strong>: Strateg, Exekutör, Risk & Coach</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Award className="w-5 h-5 text-emerald-400" />
@@ -353,7 +353,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
                 <h3 className="text-lg font-bold text-white">Multimodal Chart Analyzer</h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Ladda upp skärmdumpar på dina grafer. AI vision identifierar Market Structure Shift (MSS), Fair Value Gaps (FVG) och rekommenderar exakta stop-loss och take-profit zoner.
+                  Ladda upp skärmdumpar på dina grafer. AI vision identifierar Market Structure Shift (MSS), Fair Value Gaps (FVG) och Draw on Liquidity. Med ICT Levels Panel på grafen läser den exakta nivåer i stället för att gissa.
                 </p>
               </div>
 
@@ -362,9 +362,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl w-fit">
                   <Clock className="w-6 h-6" />
                 </div>
-                <h3 className="text-lg font-bold text-white">ICT Kill Zone Monitor</h3>
+                <h3 className="text-lg font-bold text-white">Kill Zones & Nyhetskalender</h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Realtidsklocka konverterad till din lokala tid (CET). Följ London Open, NY AM och NY PM Kill Zones med direkt visuell feedback när volymen är som högst.
+                  Kill Zones, Silver Bullet och Macros räknade i New York-tid och visade i svensk tid, även när sommartiden skiljer. Riktig ekonomisk kalender med varning ±15 min runt HIGH-impact-nyheter.
                 </p>
               </div>
 
@@ -386,7 +386,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
                 <h3 className="text-lg font-bold text-white">Beteende- & Tilt-Analys</h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Upptäck om du hets-tradar (revenge trading) eller avviker från din riskplan. Mentorn ger dig disciplin-poäng och spärrar impulsiva beslut.
+                  Upptäck om du hets-tradar (revenge trading) eller avviker från din riskplan. Mentorn räknar med din riktiga statistik och slutar ge entries när du nått dagens förlustgräns.
                 </p>
               </div>
 

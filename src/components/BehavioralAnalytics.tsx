@@ -25,6 +25,20 @@ export const BehavioralAnalytics: React.FC<BehavioralAnalyticsProps> = ({ trades
     killzoneMap[kz].pnl += t.pnlDollar || 0;
   });
 
+  // What the user's own data says about trading inside vs outside kill zones (no fixed claim).
+  const closed = trades.filter((t) => t.result !== 'OPEN');
+  const insideKz = closed.filter((t) => t.killZone !== 'Outside Kill Zone');
+  const outsideKz = closed.filter((t) => t.killZone === 'Outside Kill Zone');
+  const wr = (arr: typeof closed) => (arr.length ? Math.round((arr.filter((t) => t.result === 'WIN').length / arr.length) * 100) : null);
+  const insideWr = wr(insideKz);
+  const outsideWr = wr(outsideKz);
+  const killzoneInsight =
+    insideWr === null || outsideWr === null
+      ? 'Logga trades både inom och utanför Kill Zones för att se skillnaden i din egen data.'
+      : `Din data: ${insideWr}% win rate inom Kill Zones (${insideKz.length} trades) mot ${outsideWr}% utanför (${outsideKz.length} trades)${
+          insideKz.length + outsideKz.length < 30 ? ' – för få trades för säkra slutsatser ännu.' : '.'
+        }`;
+
   const killzoneChartData = Object.entries(killzoneMap).map(([name, data]) => ({
     name,
     winRate: data.total > 0 ? Math.round((data.win / data.total) * 100) : 0,
@@ -235,7 +249,7 @@ export const BehavioralAnalytics: React.FC<BehavioralAnalyticsProps> = ({ trades
             </ResponsiveContainer>
           </div>
           <p className="text-[11px] text-slate-400 mt-2 text-center">
-            Mönstret visar tydligt att trades tagna under aktiva Kill Zones har betydligt högre win rate.
+            {killzoneInsight}
           </p>
         </div>
 

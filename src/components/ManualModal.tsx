@@ -22,13 +22,30 @@ export const ManualModal: React.FC<ManualModalProps> = ({
   const manualSections = [
     {
       id: 'ai-mentor',
-      title: '1. AI Mentorn & 4-Punkts Protokollet',
+      title: '1. Mentorteamet, svarslägen & 4-punkts protokollet',
       icon: Zap,
       content: (
         <div className="space-y-3 text-xs text-slate-300">
           <p>
-            AI Mentorn är programmerad med djupgående logik för <strong className="text-cyan-300">ICT (Inner Circle Trader) och Smart Money Concepts</strong>.
+            Mentorn är ett <strong className="text-cyan-300">team med fyra roller</strong> som bygger på ICT (Inner Circle Trader). Varje roll har egna fakta och hårda regler:
           </p>
+          <ul className="space-y-1 text-slate-300">
+            <li>🧭 <strong>Strategen</strong> – HTF-bias, Draw on Liquidity och planen före sessionen.</li>
+            <li>🎯 <strong>Exekutören</strong> – entries på 1m–15m enligt namngivna modeller (Silver Bullet, 2022-modellen, Unicorn, OTE, SMT), eller ett tydligt nej.</li>
+            <li>🛡️ <strong>Riskchefen</strong> – kontraktsstorlek, expectancy och dina gränser. Tar alltid över när en gräns är nådd.</li>
+            <li>🧠 <strong>Coachen</strong> – beslut och psykologi utifrån din egen journal.</li>
+          </ul>
+          <p className="text-slate-400">
+            På <strong>Auto</strong> väljer appen vem som leder. Varje svar visar rollen. Tonen (Proffs, Rak, Pedagogisk, Hård, ICT-purist) ändrar bara hur mentorn låter.
+          </p>
+          <div className="bg-slate-900 border border-slate-800 p-3 rounded-xl space-y-1">
+            <h5 className="font-bold text-white text-xs text-cyan-400">Svarslängd (Auto / Kort / Utförlig)</h5>
+            <ul className="space-y-1 text-slate-300">
+              <li>• 1m/5m-graf eller NQ/ES sida vid sida → bias på en rad och 1–3 entry-alternativ.</li>
+              <li>• "läget?" → 3–5 punkter: session, DOL, vad som är taget, nästa nyhet.</li>
+              <li>• HTF-fråga, bias eller veckoplan → full genomgång.</li>
+            </ul>
+          </div>
           <div className="bg-slate-900 border border-slate-800 p-3 rounded-xl space-y-2">
             <h5 className="font-bold text-white text-xs text-cyan-400">⚡ 4-Punkts Protokollet (Snabb-mall):</h5>
             <p className="text-slate-400">
@@ -36,8 +53,8 @@ export const ManualModal: React.FC<ManualModalProps> = ({
             </p>
             <ol className="list-decimal pl-4 space-y-1 text-slate-300">
               <li><strong>HTF Narrative:</strong> T.ex. "1D Bearish, DOL = HTF Monthly FVG 26,800".</li>
-              <li><strong>Tid & Killzone:</strong> T.ex. "13:45 CET, NY AM Killzone".</li>
-              <li><strong>Likviditet (Sweep):</strong> T.ex. "Asia High svept vid 13:40".</li>
+              <li><strong>Tid & Killzone:</strong> T.ex. "15:52 svensk tid, NY AM Kill Zone – Macro 2".</li>
+              <li><strong>Likviditet (Sweep):</strong> T.ex. "London Low svept 15:31".</li>
               <li><strong>Skärmdump:</strong> Bifoga 1m/5m + 15m/1h grafer i samma chattmeddelande.</li>
             </ol>
           </div>
@@ -59,7 +76,7 @@ export const ManualModal: React.FC<ManualModalProps> = ({
           </p>
           <ul className="space-y-1.5 list-disc pl-4 text-slate-300">
             <li><strong>Oberoende PD-array detektering:</strong> Identifierar Fair Value Gaps (FVG), Inversion FVG (IFVG), Balanced Price Ranges (BPR) och Order Blocks (OB).</li>
-            <li><strong>Zon-kritik:</strong> Om du rritat ut en FVG i Premium när priset borde söka rabatt (Discount), kommer AI:n förklara varför en annan FVG är mer högsannolik.</li>
+            <li><strong>Zon-kritik:</strong> Om du ritat ut en FVG i Premium när priset borde söka rabatt (Discount), kommer AI:n förklara varför en annan FVG är mer högsannolik.</li>
             <li><strong>Draw On Liquidity (DOL):</strong> Fastställer den magnetiska dragningskraften mot BSL (Buy-side) eller SSL (Sell-side).</li>
           </ul>
         </div>
@@ -77,7 +94,7 @@ export const ManualModal: React.FC<ManualModalProps> = ({
           </p>
           <div className="bg-slate-900 border border-slate-800 p-3 rounded-xl space-y-2">
             <p>
-              Var 20:e minut (eller triggat manuellt) öppnas <strong>Disciplin-Checken</strong>. Du skattar ditt känslotillstånd (1–10).
+              Med jämna mellanrum (standard var 30:e minut, ändras i Inställningar) eller manuellt öppnas <strong>Disciplin-Checken</strong>. Du skattar ditt känslotillstånd (1–10).
             </p>
             <ul className="space-y-1 text-slate-400">
               <li>• Vid låg poäng aktiveras en <strong>nedkylningsperiod</strong> där du ombeds kliva bort från skärmen.</li>
@@ -114,6 +131,42 @@ export const ManualModal: React.FC<ManualModalProps> = ({
           <p>
             Med inbyggd <strong>Firebase-molnsynk</strong> sparas dina trades, källor, anteckningar och mentor-minnen automatiskt på alla dina enheter när du är inloggad.
           </p>
+        </div>
+      ),
+    },
+    {
+      id: 'ict-panel',
+      title: '6. ICT Levels Panel – exakta nivåer i skärmdumpen',
+      icon: CheckCircle2,
+      content: (
+        <div className="space-y-3 text-xs text-slate-300">
+          <p>
+            Lägg indikatorn <strong className="text-cyan-300">ICT Levels Panel (AI-läsbar)</strong> på grafen i TradingView (Indikatorer → Mina skript). Den skriver ut exakta nivåer i en tabell som mentorn läser av i din skärmdump:
+          </p>
+          <ul className="space-y-1 text-slate-400">
+            <li>• Närmaste otagna BSL/SSL och otagna dagliga swing highs/lows (DOL-kandidater).</li>
+            <li>• PWH/PWL, PDH/PDL, Asia- och London-high/low med status TAGEN/otagen.</li>
+            <li>• Midnight Open, NDOG, NWOG och PD-range EQ (Premium/Discount).</li>
+            <li>• Närmaste olösta FVG på grafens tidsram, 1H och 4H (med CE).</li>
+          </ul>
+          <p className="text-slate-400">Utan panelen läser mentorn av priser från bilden och markerar dem som ungefärliga.</p>
+        </div>
+      ),
+    },
+    {
+      id: 'calendar-risk',
+      title: '7. Nyhetskalender & risk-veto',
+      icon: AlertTriangle,
+      content: (
+        <div className="space-y-3 text-xs text-slate-300">
+          <p>
+            Tickern och mentorn använder en <strong className="text-cyan-300">riktig ekonomisk kalender</strong>. Alla Kill Zones och Macros räknas i New York-tid och visas i svensk tid, även de veckor då USA och EU byter sommartid vid olika datum.
+          </p>
+          <ul className="space-y-1 text-slate-400">
+            <li>• Inom ±15 min från en HIGH-impact-nyhet avråder mentorn från ny entry.</li>
+            <li>• När dagens förlustgräns, max antal trades eller kritisk tilt nås leder Riskchefen och ger inga nya entries.</li>
+            <li>• Statistiken bygger på dina egna trades. Exempeltrades i gästläget räknas inte.</li>
+          </ul>
         </div>
       ),
     },
@@ -211,7 +264,7 @@ export const ManualModal: React.FC<ManualModalProps> = ({
               <div className="bg-amber-950/40 border-2 border-amber-500/40 p-4 rounded-2xl space-y-2">
                 <h4 className="font-extrabold text-amber-300 text-sm flex items-center gap-2">
                   <AlertTriangle className="w-5 h-5 text-amber-400" />
-                  VIKTIGT MEDDELANDE OCH DISCLAMER (RISK DISCLAIMER)
+                  VIKTIGT MEDDELANDE OCH DISCLAIMER (RISK DISCLAIMER)
                 </h4>
                 <p className="text-amber-200/90 text-xs">
                   Vänligen läs följande juridiska villkor noggrant innan du använder ICT Trading Partner. Genom att använda plattformen godkänner du alla nedanstående punkter utan förbehåll.

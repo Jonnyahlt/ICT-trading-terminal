@@ -17,6 +17,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { DisciplineSettings } from '../types';
+import { ICT_KILL_ZONES, formatNyWindow } from '../utils/ictUtils';
 
 interface PreSessionModalProps {
   isOpen: boolean;
@@ -39,6 +40,32 @@ export const PreSessionModal: React.FC<PreSessionModalProps> = ({
   disciplineSettings,
   onCompletedRoutine,
 }) => {
+  // Today's real high-impact USD news for the checklist (same source as the ticker).
+  const [todaysNews, setTodaysNews] = useState<string>('Hämtar dagens nyheter…');
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    fetch('/api/calendar')
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (!data?.available) {
+          setTodaysNews('Kalendern är inte tillgänglig – kontrollera nyheterna manuellt.');
+          return;
+        }
+        const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });
+        const fmt = (iso: string) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+        const items = (data.events || []).filter(
+          (e: any) => e.impact === 'High' && e.currency === 'USD' && new Date(e.date).toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' }) === today,
+        );
+        setTodaysNews(items.length ? `Idag: ${items.map((e: any) => `${e.title} ${fmt(e.date)}`).join(' · ')}` : 'Inga HIGH-impact USD-nyheter idag.');
+      })
+      .catch(() => !cancelled && setTodaysNews('Kalendern är inte tillgänglig – kontrollera nyheterna manuellt.'));
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
   const [activeTab, setActiveTab] = useState<'BREATHING' | 'CHECKLIST'>('BREATHING');
 
   // Breathing / Focus state
@@ -380,7 +407,8 @@ export const PreSessionModal: React.FC<PreSessionModalProps> = ({
                     <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
                     <div>
                       <strong className="block text-white text-xs font-bold">4. Nyhetskalender (Röd Nyhets-Check)</strong>
-                      <p className="text-[11px] text-slate-400">Ingen högrisknyhet (NFP/CPI/FOMC) inom närmsta timmen?</p>
+                      <p className="text-[11px] text-slate-400">Ingen HIGH-impact-nyhet inom ±15 min från din entry?</p>
+                      <p className="text-[11px] text-amber-300 mt-0.5">{todaysNews}</p>
                     </div>
                   </div>
                   <input
@@ -397,7 +425,9 @@ export const PreSessionModal: React.FC<PreSessionModalProps> = ({
                     <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
                     <div>
                       <strong className="block text-white text-xs font-bold">5. Giltigt Kill Zone Fönster</strong>
-                      <p className="text-[11px] text-slate-400">Trading sker inom London Open (08-11 CET) eller NY AM/PM?</p>
+                      <p className="text-[11px] text-slate-400">
+                        Trading sker inom London Open ({formatNyWindow(ICT_KILL_ZONES[1])}) eller NY AM ({formatNyWindow(ICT_KILL_ZONES[2])})?
+                      </p>
                     </div>
                   </div>
                   <input
@@ -414,7 +444,7 @@ export const PreSessionModal: React.FC<PreSessionModalProps> = ({
                     <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                     <div>
                       <strong className="block text-white text-xs font-bold">6. Strikt Riskhantering Beräknad</strong>
-                      <p className="text-[11px] text-slate-400">Max 1% konto-risk och beräknad stop-loss distans?</p>
+                      <p className="text-[11px] text-slate-400">Risk inom din max risk per trade och stop-loss-avstånd uträknat (kontrakt = risk $ ÷ (stopp i punkter × punktvärde))?</p>
                     </div>
                   </div>
                   <input

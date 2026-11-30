@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ShieldAlert, CheckCircle2, XCircle, AlertTriangle, X, Sparkles, Clock, Flame, ShieldCheck, HeartHandshake, EyeOff } from 'lucide-react';
 import { DisciplineMode } from '../types';
+import { getCurrentKillZoneInfo } from '../utils/ictUtils';
 
 export type MindsetTriggerReason = 'CHART_ANALYSIS' | 'INACTIVITY' | 'LOSS_COOL_DOWN' | 'MANUAL' | 'PRE_TRADE';
 
@@ -117,7 +118,10 @@ export const MindsetCheckModal: React.FC<MindsetCheckModalProps> = ({
         <div className="space-y-2.5 text-xs">
           {/* Question 1: Killzone */}
           <div className="bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/80 flex items-center justify-between">
-            <span className="text-slate-200 font-semibold">1. Är din Kill Zone aktiv just nu?</span>
+            <span className="text-slate-200 font-semibold">
+              1. Är din Kill Zone aktiv just nu?{' '}
+              <span className="text-[10px] font-normal text-slate-400">(Klockan: {getCurrentKillZoneInfo().activeZoneLabel})</span>
+            </span>
             <div className="flex gap-1.5">
               <button
                 onClick={() => setQ1(true)}
@@ -209,7 +213,7 @@ export const MindsetCheckModal: React.FC<MindsetCheckModalProps> = ({
 
           {/* Question 5: Risk */}
           <div className="bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/80 flex items-center justify-between">
-            <span className="text-slate-200 font-semibold">5. Riskerar du max 1% av ditt saldo?</span>
+            <span className="text-slate-200 font-semibold">5. Håller du dig inom din max risk per trade?</span>
             <div className="flex gap-1.5">
               <button
                 onClick={() => setQ5(true)}
@@ -281,7 +285,7 @@ export const MindsetCheckModal: React.FC<MindsetCheckModalProps> = ({
                     {redFlagsCount} varning(ar) identifierade
                   </strong>
                   <p className="text-[11px] text-amber-200/90 mt-1 leading-relaxed">
-                    Tack för din ärlighet! ICT rekommenderar att du avstår eller minskar positionsstorleken med 50% när kriterier saknas. Du kan avsluta lugnt här utan tvång.
+                    Tack för din ärlighet! Appens regel: när kriterier saknas står du över eller halverar positionsstorleken. Du kan avsluta lugnt här utan tvång.
                   </p>
                 </div>
               </div>

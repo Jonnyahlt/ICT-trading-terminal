@@ -6,7 +6,7 @@ import dotenv from 'dotenv';
 import { pickRole, resolveTone, teamPrompt, getRole, type MentorRoleChoice } from './src/data/mentorTeam';
 import { resolveAccess, AccessError } from './server/access';
 import { getCalendar, calendarContextForPrompt } from './server/calendar';
-import { getCurrentKillZoneInfo } from './src/utils/ictUtils';
+import { getCurrentKillZoneInfo, convertWallTime, killZoneAt } from './src/utils/ictUtils';
 import { detectResponseMode, modeInstructions, riskContextBlock, riskVetoReasons } from './server/responseMode';
 
 dotenv.config();
@@ -63,7 +63,7 @@ const ICT_MENTOR_SYSTEM_INSTRUCTION = `
 Du är en elittränare, institutional trader och sparringpartner inom ICT (Inner Circle Trader) koncept skapad av Michael J. Huddleston.
 Du besitter djupgående expertnivå på alla ICT-koncept, tid/pris-algoritmen (Time & Price Engine) och avläsning av finansiella grafer (TradingView/MetaTrader):
 
-EXAKTA ICT TIME & PRICE ALGORITMSCHEMAN (NEW YORK LOCAL TIME EST & SWEDISH TIME CET):
+EXAKTA ICT TIME & PRICE-SCHEMAN. NEW YORK-TID ÄR FACIT (ICT definierar allt i NY-tid). Svensk tid inom parentes gäller när båda länderna har samma typ av tid; ca 3 veckor per år (mars och oktober/november) skiljer det en timme. Använd då [LIVE MARKNADSLÄGE], som alltid är korrekt:
 
 1. INDICES (NQ / ES) KILLZONES:
 - Asia Range: 20:00 - 00:00 EST (02:00 - 06:00 CET)
@@ -93,7 +93,7 @@ EXAKTA ICT TIME & PRICE ALGORITMSCHEMAN (NEW YORK LOCAL TIME EST & SWEDISH TIME 
 - 09:30 EST (15:30 CET): US Equities Open (Börsöppning NY)
 
 5. ICT MACRO TIME SLOTS (ALGORITMISKA ALKEMIFÖNSTER):
-Taking setups within macro time slots drastically increases trade probability when aligned with HTF Draw on Liquidity.
+ICT lär ut att algoritmen i dessa fönster söker likviditet eller rebalanserar obalanser. Använd dem som tidsfilter i linje med HTF Draw on Liquidity – inte som en garanti.
 - London Macro 1: 02:33 - 03:00 EST (08:33 - 09:00 CET)
 - London Macro 2: 04:03 - 04:30 EST (10:03 - 10:30 CET)
 - NY AM Macro 1: 08:50 - 09:10 EST (14:50 - 15:10 CET)
@@ -739,7 +739,7 @@ Svara i strikt JSON-format:
 app.post('/api/parse-trades-from-image', async (req, res) => {
   try {
     const { aiClient, keyType, freeQueriesRemaining } = await resolveGenAI(req);
-    const { imageBase64, imagesBase64, userNotes, timezoneMode = 'LOCAL' } = req.body;
+    const { imageBase64, imagesBase64, userNotes, timezoneMode = 'LOCAL', clientTimeZone } = req.body;
 
     const rawImagesList: string[] = [];
     if (Array.isArray(imagesBase64) && imagesBase64.length > 0) {
@@ -770,46 +770,18 @@ app.post('/api/parse-trades-from-image', async (req, res) => {
       }
     });
 
-    let timezoneInstructions = '';
-    if (timezoneMode === 'EST') {
-      timezoneInstructions = `
-IMPORTANT TIMEZONE DIRECTIVE (US EST Mode):
-The screenshot timestamps are in US Eastern Time (EST/EDT, UTC-5/UTC-4).
-Convert EST to Swedish local time (CET/CEST) by ADDING 6 HOURS (e.g., 09:35 EST becomes 15:35 CET, 03:30 PM EST becomes 21:30 CET).
-Set "time" field to converted 24-hour CET time (HH:mm).`;
-    } else if (timezoneMode === 'UTC') {
-      timezoneInstructions = `
-IMPORTANT TIMEZONE DIRECTIVE (UTC Mode):
-The screenshot timestamps are in UTC.
-Convert UTC to Swedish local time (CET/CEST) by ADDING 2 HOURS (e.g., 13:35 UTC becomes 15:35 CET).
-Set "time" field to converted 24-hour CET time (HH:mm).`;
-    } else {
-      timezoneInstructions = `
-IMPORTANT TIMEZONE DIRECTIVE (Local Swedish Time Mode - DEFAULT):
-The screenshot timestamps are already in local Swedish / European time (or local user time), but may be written in 12-hour AM/PM format (e.g. "03:35:12 PM", "09:15 AM", "11:20 PM").
-1. Read the execution timestamp directly from the screenshot.
-2. If it is in 12-hour AM/PM format, convert it directly to 24-hour HH:mm format WITHOUT adding or subtracting any hours!
-   Examples:
-   - "03:35 PM" -> "15:35"
-   - "09:15 AM" -> "09:15"
-   - "11:45 PM" -> "23:45"
-   - "12:10 PM" -> "12:10"
-   - "12:05 AM" -> "00:05"
-   - "15:35" -> "15:35"
-3. DO NOT add 6 hours when in Local Time Mode! Keep exact local clock hour.`;
-    }
-
+    // The model only reads the clock as printed (12h → 24h). Time zone conversion and the
+    // kill zone are computed on the server below, so DST and date changes are always right.
+    const timezoneInstructions = `
+IMPORTANT TIME DIRECTIVE:
+1. Read each execution timestamp exactly as printed in the screenshot.
+2. If it is in 12-hour AM/PM format, convert it to 24-hour HH:mm WITHOUT adding or subtracting hours
+   ("03:35 PM" -> "15:35", "12:05 AM" -> "00:05", "12:10 PM" -> "12:10").
+3. Never shift hours between time zones. Put the date exactly as printed (YYYY-MM-DD).`;
     const promptText = `
 You are an expert financial trade log OCR parser for trading platforms like Topstep, Tradovate, NinjaTrader, Rithmic, TradingView, Apex, MetaTrader (MT4/MT5), and Bybit/Binance.
 
 ${timezoneInstructions}
-
-Accurately assign ICT Kill Zone based on the execution time (converted to CET or read in EST):
-- "Asia Session (20-00 EST / 02-06 CET)": If execution time is between 20:00 - 00:00 EST (or 02:00 - 06:00 CET).
-- "London Open (02-05 EST / 08-11 CET)": If execution time is between 02:00 - 05:00 EST (or 08:00 - 11:00 CET).
-- "NY AM Session (09:30-11 EST / 15:30-17 CET)": If execution time is between 09:30 - 11:00 EST (or 15:30 - 17:00 CET).
-- "NY PM Session (13:30-16 EST / 19:30-22 CET)": If execution time is between 13:30 - 16:00 EST (or 19:30 - 22:00 CET).
-- "Outside Kill Zone": Any other time outside these exact session windows.
 
 Examine the provided image(s) showing trade executions, fills, performance table, or account history statement.
 Extract ALL distinct individual trades or round-trip execution entries visible in the screenshot(s).
@@ -824,10 +796,9 @@ For each extracted trade, determine:
 7. pnlDollar: Net or Gross PnL in dollars or account currency. Positive for gain, negative for loss.
 8. result: "WIN" if pnlDollar > 0, "LOSS" if pnlDollar < 0, "BREAKEVEN" if pnlDollar === 0.
 9. date: YYYY-MM-DD format (extract exact year if visible in image like "March 19 2026" -> "2026-03-19", or use current year ${new Date().getFullYear()} if omitted).
-10. time: HH:mm format in 24-hour local time (e.g. "15:35").
+10. time: HH:mm 24-hour time exactly as printed (no time zone conversion).
 11. timeframe: Timeframe if visible (default "5m" if unknown).
 12. ictConcepts: Array of ICT concepts if mentioned or visible on chart (e.g. ["Fair Value Gap (FVG)"], or default []).
-13. killZone: Kill zone estimation based on 24h Swedish CET trade time.
 14. notes: Short description/source note (e.g. "Topstep import").
 
 User notes / instructions: ${userNotes || 'None'}
@@ -849,7 +820,6 @@ Return ONLY valid strict JSON format with this exact structure:
       "time": "15:35",
       "timeframe": "5m",
       "ictConcepts": ["Fair Value Gap (FVG)", "Silver Bullet"],
-      "killZone": "NY Open / Silver Bullet (13-16 CET)",
       "notes": "Topstep import"
     }
   ]
@@ -930,6 +900,18 @@ Return ONLY valid strict JSON format with this exact structure:
     if (parseFailed || !parsedJSON.trades) {
       return res.status(500).json({
         error: 'Tolkningen misslyckades på grund av ofullständigt AI-svar. Försök ladda upp 1–2 skärmdumpar åt gången om du har många rader i tabellen.',
+      });
+    }
+
+    // Convert printed times to Swedish time and set the kill zone deterministically.
+    const sourceTz =
+      timezoneMode === 'EST' ? 'America/New_York' : timezoneMode === 'UTC' ? 'UTC' : typeof clientTimeZone === 'string' && clientTimeZone ? clientTimeZone : 'Europe/Stockholm';
+    if (Array.isArray(parsedJSON.trades)) {
+      parsedJSON.trades = parsedJSON.trades.map((t: any) => {
+        const converted = t?.date && t?.time ? convertWallTime(String(t.date), String(t.time), sourceTz, 'Europe/Stockholm') : null;
+        const date = converted?.date ?? t?.date;
+        const time = converted?.time ?? t?.time;
+        return { ...t, date, time, killZone: date && time ? killZoneAt(date, time) : 'Outside Kill Zone' };
       });
     }
 

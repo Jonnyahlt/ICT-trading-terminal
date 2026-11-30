@@ -8,7 +8,12 @@ export type ICTConcept =
   | 'Breaker Block'
   | 'Inversion FVG'
   | 'Power of 3 (AMD)'
-  | 'Turtle Soup';
+  | 'Turtle Soup'
+  | 'SMT Divergence'
+  | 'Judas Swing'
+  | 'Unicorn'
+  | '2022-modellen'
+  | 'Balanced Price Range (BPR)';
 
 export type KillZoneType =
   | 'Asia Session (20-00 EST / 02-06 CET)'
@@ -74,6 +79,8 @@ export interface TradingAccount {
 
 export interface Trade {
   id: string;
+  /** Example trade shipped for guest mode. Never counted in the user's statistics. */
+  isDemo?: boolean;
   date: string; // YYYY-MM-DD
   time: string; // HH:mm
   symbol: string; // e.g. NQ, ES, EURUSD, BTCUSD
