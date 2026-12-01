@@ -48,7 +48,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             Plattformen är byggd för traders som vill bemästra <strong className="text-cyan-300">ICT (Inner Circle Trader) och Smart Money Concepts</strong> på ett strukturerat, känslomässigt obundet sätt.
           </p>
           <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl space-y-2">
-            <h4 className="font-bold text-white text-xs uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+            <h4 className="font-bold text-white text-xs text-cyan-400 flex items-center gap-1.5">
               <Zap className="w-4 h-4 text-cyan-400" /> Systemets kärnkomponenter:
             </h4>
             <ul className="space-y-2 text-xs text-slate-300">
@@ -241,7 +241,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <Icon className="w-6 h-6" />
             </div>
             <div>
-              <span className="text-[10px] font-extrabold text-cyan-400 uppercase tracking-widest block">
+              <span className="text-[10px] font-extrabold text-cyan-400 block">
                 Guidad Interaktiv Tour • Steg {currentStep + 1} av {steps.length}
               </span>
               <h3 className="text-lg font-bold text-white leading-tight">{currentStepData.title}</h3>

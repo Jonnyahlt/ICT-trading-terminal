@@ -83,7 +83,7 @@ export const BehavioralAnalytics: React.FC<BehavioralAnalyticsProps> = ({ trades
   }));
 
   return (
-    <div className="max-w-[1920px] mx-auto p-3 sm:p-6 lg:p-8 space-y-6">
+    <div className="max-w-[1920px] min-[2800px]:max-w-[2400px] mx-auto p-3 sm:p-6 lg:p-8 space-y-6">
       {/* Title */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
         <div className="flex items-center space-x-3">
@@ -104,7 +104,7 @@ export const BehavioralAnalytics: React.FC<BehavioralAnalyticsProps> = ({ trades
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
           <div className="flex items-center space-x-3">
             <div className={`p-2.5 rounded-xl border ${
-              tiltInfo.status === 'CRITICAL' ? 'bg-red-500/20 text-red-400 border-red-500/40 animate-pulse' :
+              tiltInfo.status === 'CRITICAL' ? 'bg-red-500/20 text-red-400 border-red-500/40' :
               tiltInfo.status === 'HIGH' ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' :
               'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
             }`}>
@@ -156,7 +156,7 @@ export const BehavioralAnalytics: React.FC<BehavioralAnalyticsProps> = ({ trades
 
           {/* Key Trigger Factors */}
           <div className="md:col-span-2 bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 text-xs">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+            <span className="text-[11px] font-bold text-slate-400 block">
               Identifierade Psykologiska Påverkansfaktorer:
             </span>
             <ul className="space-y-1.5">

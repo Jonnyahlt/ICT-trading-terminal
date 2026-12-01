@@ -535,3 +535,61 @@ export function killZoneLabel(kz?: string): string {
 
 /** Today's date as YYYY-MM-DD in Swedish local time (not UTC). */
 export const localDateString = (d: Date = new Date()) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });
+
+// ── Structured ICT day (for the status bar and the market panel) ─────────
+
+export interface IctWindowState {
+  name: string;
+  start: number; // minutes after NY midnight
+  end: number;
+}
+
+/** "08:30–11:00 NY" – events are shown in New York time only. */
+export function formatNyOnly(w: { start: number; end: number }): string {
+  return `${fmtMin(w.start)}–${fmtMin(w.end)} NY`;
+}
+
+/** Minutes after NY midnight right now. */
+export function nyMinutesNow(now: Date = new Date()): number {
+  return minutesInZone(now, NY_TZ);
+}
+
+/**
+ * Where we are in the ICT day: active kill zone, macro and silver bullet, plus the
+ * next window that opens (kill zone, silver bullet or macro) and minutes until it.
+ */
+export function getIctDayState(now: Date = new Date()) {
+  const m = minutesInZone(now, NY_TZ);
+  const killZone = ICT_KILL_ZONES.find((w) => inWindow(m, w)) || null;
+  const macro = ICT_MACROS.find((w) => inWindow(m, w)) || null;
+  const silverBullet = ICT_SILVER_BULLETS.find((w) => inWindow(m, w)) || null;
+
+  const upcoming = [
+    ...ICT_KILL_ZONES.map((w) => ({ ...w, kind: 'Kill Zone' as const })),
+    ...ICT_SILVER_BULLETS.map((w) => ({ ...w, kind: 'Silver Bullet' as const })),
+    ...ICT_MACROS.map((w) => ({ ...w, kind: 'Macro' as const })),
+  ]
+    .map((w) => ({ ...w, inMin: ((w.start - m) % 1440 + 1440) % 1440 }))
+    .filter((w) => w.inMin > 0)
+    .sort((a, b) => a.inMin - b.inMin);
+
+  return {
+    nyMinutes: m,
+    nyTime: fmtMin(m),
+    localTime: fmtMin(minutesInZone(now, LOCAL_TZ)),
+    nyZone: zoneAbbrev(now, NY_TZ, 'en-US'),
+    localZone: zoneAbbrev(now, LOCAL_TZ, 'sv-SE'),
+    killZone,
+    macro,
+    silverBullet,
+    next: upcoming[0] || null,
+  };
+}
+
+/** "1 h 05 min" / "12 min". */
+export function formatMinutes(min: number): string {
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const r = min % 60;
+  return r ? `${h} h ${String(r).padStart(2, '0')} min` : `${h} h`;
+}

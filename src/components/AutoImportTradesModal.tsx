@@ -243,7 +243,7 @@ export const AutoImportTradesModal: React.FC<AutoImportTradesModalProps> = ({
         <div className="p-4 sm:p-5 pb-3 border-b border-slate-800 shrink-0 flex items-center justify-between bg-slate-900 z-10">
           <div className="flex items-center space-x-3">
             <div className="p-2.5 bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 rounded-2xl shadow-inner">
-              <Sparkles className="w-5 h-5 text-cyan-400 animate-pulse" />
+              <Sparkles className="w-5 h-5 text-cyan-400" />
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
@@ -584,7 +584,7 @@ export const AutoImportTradesModal: React.FC<AutoImportTradesModalProps> = ({
 
             <div className="max-h-[22rem] overflow-x-auto overflow-y-auto border border-slate-800 rounded-2xl">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-950 text-slate-400 font-bold uppercase tracking-wider text-[10px] sticky top-0 border-b border-slate-800">
+                <thead className="bg-slate-950 text-slate-400 font-bold text-[10px] sticky top-0 border-b border-slate-800">
                   <tr>
                     <th className="p-2.5">Datum & Tid</th>
                     <th className="p-2.5">Symbol</th>

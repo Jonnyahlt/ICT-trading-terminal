@@ -1,5 +1,93 @@
 @import "tailwindcss";
 
+/* ── Design tokens ────────────────────────────────────────────────
+   Neutrals follow TradingView's dark theme, so the terminal and the charts the
+   user pastes read as one tool. The cyan accent stays but is calmer; green and
+   red are TradingView's bull/bear colors so wins/losses match the charts. */
+@theme {
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --color-slate-50: #f3f4f7;
+  --color-slate-100: #e6e8ed;
+  --color-slate-200: #d1d4dc;
+  --color-slate-300: #a3a6af;
+  --color-slate-400: #868993;
+  --color-slate-500: #5d606b;
+  --color-slate-600: #434651;
+  --color-slate-700: #2a2e39;
+  --color-slate-800: #1e222d;
+  --color-slate-900: #161a25;
+  --color-slate-950: #0f121a;
+
+  --color-cyan-200: #b5e6f3;
+  --color-cyan-300: #86d3ea;
+  --color-cyan-400: #5bbfdf;
+  --color-cyan-500: #36a6cc;
+  --color-cyan-600: #2687ab;
+  --color-cyan-700: #1f6a87;
+
+  --color-emerald-300: #5fd3b0;
+  --color-emerald-400: #22ab94;
+  --color-emerald-500: #089981;
+  --color-emerald-600: #067a67;
+
+  --color-red-300: #f7848d;
+  --color-red-400: #f45b67;
+  --color-red-500: #f23645;
+  --color-red-600: #c92a37;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    /* Prices, clocks and PnL keep their width when digits change. */
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-cyan-400);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  /* Thin, quiet scrollbars everywhere. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-slate-700) transparent;
+  }
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-thumb { background: var(--color-slate-700); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+  *::-webkit-scrollbar-track { background: transparent; }
+}
+
+/* Horizontal strips that may scroll on small screens, without a visible bar. */
+.no-scrollbar, .scrollbar-none { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar, .scrollbar-none::-webkit-scrollbar { display: none; }
+
+/* No colored glows: a premium dark UI separates layers with borders and
+   neutral shadow, not cyan/emerald halos. */
+[class*="shadow-cyan-"], [class*="shadow-emerald-"], [class*="shadow-amber-"],
+[class*="shadow-red-"], [class*="shadow-blue-"], [class*="shadow-purple-"], [class*="shadow-teal-"] {
+  --tw-shadow-color: rgb(0 0 0 / 0.28) !important;
+}
+[class*="shadow-[0_0_"] { box-shadow: none !important; }
+
+/* Calm by default: bouncing and pinging effects are switched off app-wide.
+   Status is shown with color, not motion. */
+.animate-bounce, .animate-ping { animation: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Compact Mode Theme Overrides (Reduces font sizes, spacing & padding globally) */
 html.compact-mode {
   --spacing: 0.1875rem; /* 3px base unit instead of 4px (25% tighter padding/margins/gaps) */
