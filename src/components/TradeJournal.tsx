@@ -328,7 +328,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
   const demoCount = trades.filter((t) => t.isDemo).length;
 
   return (
-    <div className="max-w-[1920px] mx-auto p-3 sm:p-6 lg:p-8 space-y-6">
+    <div className="max-w-[1920px] min-[2800px]:max-w-[2400px] mx-auto p-3 sm:p-6 lg:p-8 space-y-6">
       {demoCount > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-950/40 border border-amber-700/60 rounded-2xl px-5 py-3 text-xs text-amber-200">
           <span>
@@ -352,7 +352,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
             <Wallet className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs text-slate-400 font-semibold uppercase tracking-wider">
+            <div className="text-xs text-slate-400 font-semibold">
               Aktiv Konto-filtrering
             </div>
             <div className="text-base font-extrabold text-white flex items-center gap-2">
@@ -471,9 +471,9 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
           {onOpenAutoImport && (
             <button
               onClick={onOpenAutoImport}
-              className="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2 whitespace-nowrap"
+              className="px-4 py-2.5 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold text-xs rounded-xl transition flex items-center justify-center gap-2 whitespace-nowrap"
             >
-              <Sparkles className="w-4 h-4 text-emerald-200 animate-pulse" />
+              <Sparkles className="w-4 h-4 text-emerald-200" />
               <span>⚡ Auto-Import (Skärmdump AI)</span>
             </button>
           )}
@@ -493,7 +493,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-800/80 text-slate-400 border-b border-slate-700 font-semibold uppercase tracking-wider">
+              <tr className="bg-slate-800/80 text-slate-400 border-b border-slate-700 font-semibold">
                 <th className="p-3">Datum & Tid</th>
                 <th className="p-3">Symbol / Typ</th>
                 <th className="p-3">ICT Setups</th>

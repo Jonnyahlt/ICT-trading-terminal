@@ -15,6 +15,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { AuthModal } from './components/AuthModal';
 import { LandingPage } from './components/LandingPage';
 import { LiveMacroTicker } from './components/LiveMacroTicker';
+import { MarketRail } from './components/MarketRail';
 import { OnboardingModal } from './components/OnboardingModal';
 import { ManualModal } from './components/ManualModal';
 
@@ -423,7 +424,8 @@ export default function App() {
     text: string,
     imagesBase64?: string[] | string,
     activeSources?: SourceItem[],
-    responseMode: 'AUTO' | 'SHORT' | 'DEEP' = 'AUTO'
+    responseMode: 'AUTO' | 'SHORT' | 'DEEP' = 'AUTO',
+    imageTags?: string[]
   ) => {
     let imagesArray: string[] | undefined = undefined;
     if (Array.isArray(imagesBase64) && imagesBase64.length > 0) {
@@ -439,6 +441,7 @@ export default function App() {
       text,
       imageUrl: imagesArray?.[0],
       imageUrls: imagesArray,
+      imageTags: imagesArray ? imagesArray.map((_, i) => imageTags?.[i] || 'AUTO') : undefined,
       attachedSources: activeSources?.map((s) => ({
         title: s.title,
         type: s.type,
@@ -467,6 +470,7 @@ export default function App() {
         messages: sanitizedHistory,
         imagesBase64: imagesArray,
         imageBase64: imagesArray?.[0],
+        imageTags: imagesArray ? imagesArray.map((_, i) => imageTags?.[i] || 'AUTO') : undefined,
         mentorName: mentorProfile.name,
         personalityId: mentorProfile.personalityId,
         tone: resolveTone(mentorProfile),
@@ -613,7 +617,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-white">
+    <div className="h-dvh bg-slate-950 text-slate-100 flex flex-col overflow-hidden font-sans selection:bg-cyan-400/30 selection:text-white">
       {/* RAD 1: Top Header (Logo on left, controls & settings on right) */}
       <Header
         riskSettings={riskSettings}
@@ -632,20 +636,18 @@ export default function App() {
         currentUser={currentUser}
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         onOpenLanding={() => setShowLandingPage(true)}
-      />
-
-      {/* RAD 2: Info (Streamlined Realtime Live Macro & Session Radar) */}
-      <LiveMacroTicker />
-
-      {/* RAD 3: Menyer (Navigation Tabs) */}
-      <Navigation
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        tradeCount={trades.length}
+        tradeCount={trades.filter((t) => !t.isDemo).length || trades.length}
+        checkIntervalMinutes={disciplineSettings.inactivityMinutes || 30}
       />
 
-      {/* Main Tab Content Area */}
-      <main className="flex-1 pb-2">
+      {/* Status bar: clock (SE + NY), session and next news (NY time) */}
+      <LiveMacroTicker />
+
+      {/* Workspace: tab content, plus the market panel on wide screens for chat and chart */}
+      <div className="flex-1 min-h-0 flex">
+      <main className={`flex-1 min-w-0 ${activeTab === 'chat' ? 'overflow-hidden' : 'overflow-y-auto pb-6'}`}>
         {activeTab === 'chat' && (
           <AIPartnerChat
             messages={chatMessages}
@@ -728,6 +730,20 @@ export default function App() {
           />
         )}
       </main>
+
+      {(activeTab === 'chat' || activeTab === 'chart') && (
+        <div className="hidden 2xl:flex">
+          <MarketRail
+            trades={trades}
+            riskSettings={riskSettings}
+            accountBalance={accounts.find((a) => a.id === activeAccountId)?.balance}
+          />
+        </div>
+      )}
+      </div>
+
+      {/* Bottom tab bar on phones and tablets (tabs are in the header on large screens) */}
+      <Navigation activeTab={activeTab} setActiveTab={setActiveTab} tradeCount={trades.filter((t) => !t.isDemo).length || trades.length} />
 
       {/* Mindset Check Popup Modal */}
       <MindsetCheckModal

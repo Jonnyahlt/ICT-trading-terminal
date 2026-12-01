@@ -399,11 +399,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
           <button
             onClick={handleRunAnalysis}
             disabled={!selectedImage || isLoading}
-            className={`w-full py-3.5 disabled:opacity-50 text-white font-bold rounded-xl shadow-lg transition flex items-center justify-center space-x-2 ${
-              analysisType === 'CROSS'
-                ? 'bg-gradient-to-r from-emerald-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 shadow-emerald-600/20'
-                : 'bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 shadow-cyan-600/20'
-            }`}
+            className="w-full py-3 disabled:opacity-50 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold rounded-xl transition flex items-center justify-center space-x-2"
           >
             {isLoading ? (
               <>
@@ -433,7 +429,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-6">
           {/* SMT Divergence Result Card (if cross-analysis) */}
           {analysisResult.smtAnalysis && (
-            <div className="bg-gradient-to-r from-emerald-950/90 via-slate-900 to-cyan-950/90 border border-emerald-500/50 rounded-2xl p-5 shadow-xl space-y-3">
+            <div className="bg-slate-900 border border-emerald-500/30 rounded-2xl p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/30 pb-3">
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 rounded-xl">
@@ -453,7 +449,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
                   <span
                     className={`px-3 py-1 rounded-xl text-xs font-black border ${
                       analysisResult.smtAnalysis.hasDivergence
-                        ? 'bg-emerald-500 text-slate-950 border-emerald-300 animate-pulse'
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-300'
                         : 'bg-slate-800 text-slate-300 border-slate-700'
                     }`}
                   >
@@ -490,7 +486,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Setup Quality Card */}
             <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-4 flex flex-col justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Setup-Kvalitet</span>
+              <span className="text-xs font-semibold text-slate-400">Setup-Kvalitet</span>
               <div className="flex items-center space-x-2 mt-2">
                 <span
                   className={`text-2xl font-black px-3 py-1 rounded-lg border ${
@@ -508,7 +504,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
 
             {/* Bias */}
             <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-4 flex flex-col justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Market Bias</span>
+              <span className="text-xs font-semibold text-slate-400">Market Bias</span>
               <div className="flex items-center space-x-2 mt-2">
                 <Compass className="w-5 h-5 text-cyan-400" />
                 <span className="text-xl font-bold text-white">{analysisResult.marketBias}</span>
@@ -517,7 +513,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
 
             {/* Confluence Score */}
             <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-4 flex flex-col justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Confluence Score</span>
+              <span className="text-xs font-semibold text-slate-400">Confluence Score</span>
               <div className="mt-2">
                 <div className="flex justify-between items-center mb-1">
                   <span className="text-2xl font-black text-cyan-400">{analysisResult.confluenceScore}/10</span>
@@ -543,9 +539,9 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
 
           {/* Draw on Liquidity: where price is most likely going next */}
           {analysisResult.drawOnLiquidity && (
-            <div className="bg-gradient-to-r from-slate-900 to-cyan-950/40 border border-cyan-500/40 rounded-xl p-5">
+            <div className="bg-slate-900 border border-cyan-400/25 rounded-xl p-5">
               <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
-                <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider flex items-center gap-2">
+                <h3 className="text-sm font-bold text-cyan-300 flex items-center gap-2">
                   <Target className="w-4 h-4 text-cyan-400" />
                   Draw on Liquidity – vart dras priset?
                 </h3>
@@ -605,7 +601,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
           {/* Low-timeframe entry alternatives */}
           {Array.isArray(analysisResult.entryOptions) && (
             <div>
-              <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wider mb-3 flex items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-200 mb-3 flex items-center gap-2">
                 <ArrowRight className="w-4 h-4 text-emerald-400" />
                 Entry-alternativ
               </h3>
@@ -637,7 +633,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
 
           {/* Identified Concepts List */}
           <div>
-            <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wider mb-3 flex items-center gap-2">
+            <h3 className="text-sm font-bold text-slate-200 mb-3 flex items-center gap-2">
               <Layers className="w-4 h-4 text-cyan-400" />
               Identifierade ICT-Koncept på Chart
             </h3>
@@ -655,8 +651,8 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
 
           {/* Suggested Trade Execution Plan */}
           {analysisResult.suggestedTrade && (
-            <div className="bg-gradient-to-r from-slate-800 to-slate-900 border border-cyan-500/30 rounded-xl p-5">
-              <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
+              <h3 className="text-sm font-bold text-cyan-300 mb-4 flex items-center gap-2">
                 <Target className="w-4 h-4 text-cyan-400" />
                 Föreslagen ICT Exekveringsplan
               </h3>
@@ -731,7 +727,7 @@ export const ChartAnalyzer: React.FC<ChartAnalyzerProps> = ({
 
             <button
               onClick={() => onPreFillTradeLogger(analysisResult)}
-              className="w-full sm:w-auto px-6 py-2.5 bg-gradient-to-r from-cyan-500 to-emerald-400 hover:from-cyan-400 hover:to-emerald-300 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-cyan-500/20 transition flex items-center justify-center gap-2"
+              className="w-full sm:w-auto px-6 py-2.5 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold text-xs rounded-xl transition flex items-center justify-center gap-2"
             >
               <span>Överför & Logga i Trade-Journalen</span>
               <ArrowRight className="w-4 h-4" />

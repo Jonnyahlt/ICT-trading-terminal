@@ -279,7 +279,7 @@ export const PreSessionModal: React.FC<PreSessionModalProps> = ({
                   {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
                 </span>
                 <span
-                  className={`text-xs font-black uppercase tracking-wider block px-3 py-1 rounded-full ${
+                  className={`text-xs font-black block px-3 py-1 rounded-full ${
                     breathPhase === 'ANDAS IN'
                       ? 'bg-cyan-950 text-cyan-300 border border-cyan-800'
                       : breathPhase === 'ANDAS UT'
@@ -294,7 +294,7 @@ export const PreSessionModal: React.FC<PreSessionModalProps> = ({
 
             {/* Affirmation Card */}
             <div className="bg-slate-950 border border-slate-800 p-4 rounded-2xl space-y-2 text-left">
-              <span className="text-[10px] font-bold text-cyan-400 uppercase tracking-widest flex items-center gap-1">
+              <span className="text-[10px] font-bold text-cyan-400 flex items-center gap-1">
                 <Brain className="w-3.5 h-3.5" />
                 ICT Trader Affirmation
               </span>
@@ -323,7 +323,7 @@ export const PreSessionModal: React.FC<PreSessionModalProps> = ({
                     if (timeLeft === 0) setTimeLeft(totalDurationSeconds);
                     setIsBreathingActive(true);
                   }}
-                  className="px-6 py-3 bg-gradient-to-r from-cyan-500 to-emerald-400 text-slate-950 font-black rounded-xl transition shadow-lg shadow-cyan-500/20 text-xs flex items-center space-x-2"
+                  className="px-6 py-3 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold rounded-xl transition text-xs flex items-center space-x-2"
                 >
                   <Play className="w-4 h-4 fill-slate-950" />
                   <span>{timeLeft === 0 ? 'Starta Om Rutinen' : 'Starta 1-Min Fokusrutin'}</span>
@@ -344,7 +344,7 @@ export const PreSessionModal: React.FC<PreSessionModalProps> = ({
         {activeTab === 'CHECKLIST' && (
           <div className="space-y-4">
             <div className="bg-slate-950 border border-slate-800 p-4 rounded-2xl text-xs space-y-3">
-              <span className="text-[11px] font-bold text-cyan-400 uppercase tracking-wide flex items-center gap-1.5">
+              <span className="text-[11px] font-bold text-cyan-400 flex items-center gap-1.5">
                 <Target className="w-4 h-4" />
                 Verifiera samtliga 6 ICT-punkter före första trade
               </span>
@@ -468,7 +468,7 @@ export const PreSessionModal: React.FC<PreSessionModalProps> = ({
 
           <button
             onClick={handleFinishRoutine}
-            className="px-6 py-3 bg-gradient-to-r from-cyan-500 to-emerald-400 text-slate-950 font-black rounded-xl transition shadow-xl shadow-cyan-500/20 text-xs flex items-center gap-2"
+            className="px-6 py-3 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold rounded-xl transition text-xs flex items-center gap-2"
           >
             <ShieldCheck className="w-4 h-4" />
             <span>Godkänn Pre-Session & Öppna Bänken</span>

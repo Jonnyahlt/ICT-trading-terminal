@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { getCurrentKillZoneInfo } from '../utils/ictUtils';
+import React, { useState, useEffect, useRef } from 'react';
 import { RiskSettings, TradingAccount } from '../types';
-import { ShieldAlert, Sparkles, Download, RefreshCw, Zap, Wallet, ChevronDown, Settings, UserCheck, LogIn, HelpCircle, BookOpen } from 'lucide-react';
+import { Download, RefreshCw, Settings, LogIn, HelpCircle, BookOpen, MoreHorizontal, ShieldCheck, ShieldAlert, Sunrise } from 'lucide-react';
 import { User } from '../firebase';
+import { TabType, TABS } from './Navigation';
 
 interface HeaderProps {
   riskSettings: RiskSettings;
@@ -21,7 +21,16 @@ interface HeaderProps {
   currentUser?: User | null;
   onOpenAuthModal?: () => void;
   onOpenLanding?: () => void;
+  /** Tabs are shown in the header on large screens (bottom bar on small ones). */
+  activeTab?: TabType;
+  setActiveTab?: (tab: TabType) => void;
+  tradeCount?: number;
+  /** Minutes between discipline checks (from the user's discipline settings). */
+  checkIntervalMinutes?: number;
 }
+
+const iconBtn =
+  'h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition';
 
 export const Header: React.FC<HeaderProps> = ({
   accounts,
@@ -39,206 +48,210 @@ export const Header: React.FC<HeaderProps> = ({
   currentUser,
   onOpenAuthModal,
   onOpenLanding,
+  activeTab,
+  setActiveTab,
+  tradeCount = 0,
+  checkIntervalMinutes = 30,
 }) => {
-  const [timeAgoMinutes, setTimeAgoMinutes] = useState<number | null>(null);
+  const [minutesSinceCheck, setMinutesSinceCheck] = useState<number | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const activeAccount = accounts.find((a) => a.id === activeAccountId) || accounts[0];
   const isSnoozed = !!(snoozedUntil && Date.now() < snoozedUntil);
 
   useEffect(() => {
-    const updateTimers = () => {
-      if (lastCheckTimestamp) {
-        const diffMs = Date.now() - lastCheckTimestamp;
-        const diffMins = Math.floor(diffMs / (1000 * 60));
-        setTimeAgoMinutes(diffMins);
-      } else {
-        setTimeAgoMinutes(null);
-      }
-    };
-
-    updateTimers();
-    const interval = setInterval(updateTimers, 10000);
-    return () => clearInterval(interval);
+    const update = () => setMinutesSinceCheck(lastCheckTimestamp ? Math.floor((Date.now() - lastCheckTimestamp) / 60000) : null);
+    update();
+    const t = setInterval(update, 15000);
+    return () => clearInterval(t);
   }, [lastCheckTimestamp]);
 
-  const isCheckDue = timeAgoMinutes === null || timeAgoMinutes >= 20;
+  // Close the overflow menu on outside click or Escape.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
+  const checkDue = minutesSinceCheck === null || minutesSinceCheck >= checkIntervalMinutes;
+  const checkText = isSnoozed ? 'Snoozad' : minutesSinceCheck === null ? 'Krävs' : `${minutesSinceCheck} min`;
+
+  const menuItem = (icon: React.ReactNode, label: string, onClick?: () => void, danger = false) =>
+    onClick ? (
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          setMenuOpen(false);
+          onClick();
+        }}
+        className={`w-full flex items-center gap-2.5 px-3 py-2 text-left text-[13px] rounded-md transition ${
+          danger ? 'text-slate-300 hover:bg-red-500/10 hover:text-red-300' : 'text-slate-200 hover:bg-slate-800'
+        }`}
+      >
+        {icon}
+        {label}
+      </button>
+    ) : null;
 
   return (
-    <header className="bg-slate-900/95 border-b border-slate-800/90 z-40 shadow-lg backdrop-blur-md">
-      <div className="max-w-[1920px] mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between py-2 gap-3">
-          
-          {/* LEFT: Logo & Brand */}
-          <div
-            onClick={onOpenLanding}
-            className={`flex items-center space-x-2.5 shrink-0 ${onOpenLanding ? 'cursor-pointer group' : ''}`}
-            title={onOpenLanding ? 'Visa Landningssida & Presentation' : undefined}
+    <header className="shrink-0 h-12 bg-slate-950 border-b border-slate-800 z-40">
+      <div className="h-full flex items-center gap-3 px-3 sm:px-4 lg:px-5">
+        {/* Brand */}
+        <button
+          type="button"
+          onClick={onOpenLanding}
+          className="flex items-center gap-2 shrink-0 rounded-md"
+          title={onOpenLanding ? 'Visa startsidan' : undefined}
+        >
+          <svg viewBox="0 0 24 24" className="w-6 h-6" aria-hidden="true">
+            <rect x="1" y="1" width="22" height="22" rx="6" className="fill-slate-800" />
+            <path d="M6 15.5 10 11l3 3 5-6" fill="none" className="stroke-cyan-400" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span className="hidden sm:inline lg:hidden xl:inline text-[14px] font-semibold tracking-tight text-slate-100">
+            ICT Trading Partner
+          </span>
+        </button>
+
+        {/* Tabs (large screens) */}
+        {activeTab && setActiveTab && (
+          <nav className="hidden lg:flex items-stretch h-full ml-1 xl:ml-3 shrink-0" aria-label="Huvudmeny">
+            {TABS.map((tab) => {
+              const active = activeTab === tab.id;
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={tab.label}
+                  title={tab.label}
+                  className={`relative px-2.5 xl:px-3 2xl:px-3.5 text-[13px] whitespace-nowrap transition inline-flex items-center ${
+                    active ? 'text-slate-50 font-medium' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {/* Icons between 1024 and 1280 px, labels from 1280 px */}
+                  <Icon className="w-4 h-4 xl:hidden" />
+                  <span className="hidden xl:inline">{tab.label}</span>
+                  {tab.id === 'journal' && tradeCount > 0 && <span className="ml-1.5 text-[11px] text-slate-500 hidden xl:inline">{tradeCount}</span>}
+                  {active && <span className="absolute left-2.5 right-2.5 xl:left-3 xl:right-3 -bottom-px h-0.5 rounded-full bg-cyan-400" />}
+                </button>
+              );
+            })}
+          </nav>
+        )}
+
+        <div className="flex-1" />
+
+        {/* Account */}
+        {activeAccount && (
+          <button
+            type="button"
+            onClick={onOpenAccountManager}
+            className={`flex items-baseline gap-2 px-2.5 py-1 rounded-lg transition hover:bg-slate-800 min-w-0 ${activeAccount.isBust ? 'text-red-300' : ''}`}
+            title="Byt eller hantera konton"
           >
-            <div className="p-1.5 bg-gradient-to-tr from-cyan-600 to-emerald-500 rounded-xl shadow-md shadow-cyan-500/20 flex items-center justify-center group-hover:scale-105 transition">
-              <Zap className="w-4 h-4 text-white" />
-            </div>
-            <div className="flex items-center space-x-2">
-              <h1 className="text-base sm:text-lg font-black text-white tracking-tight group-hover:text-cyan-300 transition">
-                ICT <span className="text-cyan-400">Trading Partner</span>
-              </h1>
-              <span className="px-2 py-0.5 text-[10px] font-bold bg-cyan-950 text-cyan-300 border border-cyan-800/80 rounded-full hidden xl:flex items-center gap-1">
-                <Sparkles className="w-2.5 h-2.5 text-cyan-400" /> AI Mentor
+            <span className="hidden md:inline lg:hidden 2xl:inline text-[12px] text-slate-400 max-w-[180px] truncate">{activeAccount.name}</span>
+            <span className={`text-[13px] font-semibold ${activeAccount.isBust ? 'text-red-300' : 'text-slate-100'}`}>
+              {activeAccount.currency}
+              {activeAccount.balance.toLocaleString('sv-SE')}
+            </span>
+          </button>
+        )}
+
+        {/* Discipline check */}
+        <button
+          type="button"
+          onClick={onOpenMindsetCheck}
+          className={`flex items-center gap-1.5 h-8 px-2.5 shrink-0 rounded-lg text-[12px] transition border ${
+            isSnoozed
+              ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
+              : checkDue
+              ? 'border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/15'
+              : 'border-transparent text-slate-300 hover:bg-slate-800'
+          }`}
+          title={isSnoozed ? 'Påminnelser är snoozade. Klicka för att göra kontrollen nu.' : 'Disciplin-check'}
+        >
+          {checkDue && !isSnoozed ? <ShieldAlert className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4 text-emerald-400" />}
+          <span className="hidden md:inline lg:hidden xl:inline">Disciplin</span>
+          <span className="text-slate-400 hidden sm:inline">{checkText}</span>
+        </button>
+
+        {/* Pre-session: the one primary action */}
+        {onOpenPreSession && (
+          <button
+            type="button"
+            onClick={onOpenPreSession}
+            className="hidden sm:flex shrink-0 items-center gap-1.5 h-8 px-3 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-[12px] font-semibold transition"
+            title="Fokusrutin och checklista före sessionen"
+          >
+            <Sunrise className="w-4 h-4" />
+            Pre-Session
+          </button>
+        )}
+
+        {/* Account / login */}
+        {onOpenAuthModal && (
+          <button
+            type="button"
+            onClick={onOpenAuthModal}
+            className={currentUser ? `${iconBtn} w-auto px-1` : 'flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[12px] text-slate-200 border border-slate-700 hover:bg-slate-800 transition'}
+            title={currentUser ? `Inloggad som ${currentUser.email || 'användare'}` : 'Logga in för molnsynk'}
+          >
+            {currentUser ? (
+              <span className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 text-[12px] font-semibold text-slate-100 flex items-center justify-center">
+                {(currentUser.email || 'U').charAt(0).toUpperCase()}
               </span>
+            ) : (
+              <>
+                <LogIn className="w-4 h-4" />
+                <span className="hidden sm:inline">Logga in</span>
+              </>
+            )}
+          </button>
+        )}
+
+        {onOpenSettings && (
+          <button type="button" onClick={onOpenSettings} className={iconBtn} title="Inställningar" aria-label="Inställningar">
+            <Settings className="w-4 h-4" />
+          </button>
+        )}
+
+        {/* Less frequent actions */}
+        <div className="relative" ref={menuRef}>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className={iconBtn}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label="Fler val"
+            title="Fler val"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+          {menuOpen && (
+            <div role="menu" className="absolute right-0 top-10 w-56 p-1.5 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl shadow-black/40 z-50">
+              {onOpenPreSession && <div className="sm:hidden">{menuItem(<Sunrise className="w-4 h-4 text-cyan-400" />, 'Pre-Session', onOpenPreSession)}</div>}
+              {menuItem(<HelpCircle className="w-4 h-4 text-slate-400" />, 'Guidad tur', onOpenOnboarding)}
+              {menuItem(<BookOpen className="w-4 h-4 text-slate-400" />, 'Manual & villkor', onOpenManual)}
+              {menuItem(<Download className="w-4 h-4 text-slate-400" />, 'Exportera data (JSON)', onExportData)}
+              <div className="my-1 border-t border-slate-800" />
+              {menuItem(<RefreshCw className="w-4 h-4" />, 'Återställ demodata', onResetData, true)}
             </div>
-          </div>
-
-          {/* RIGHT: Controls & Settings Buttons */}
-          <div className="flex items-center justify-end flex-wrap gap-1.5 sm:gap-2 text-xs min-w-0">
-            {/* Account Selector & Balance */}
-            {activeAccount && (
-              <button
-                onClick={onOpenAccountManager}
-                className={`flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border transition ${
-                  activeAccount.isBust
-                    ? 'bg-red-950/80 border-red-800 text-red-300'
-                    : 'bg-slate-800 hover:bg-slate-700/80 border-slate-700/90 text-white'
-                }`}
-                title="Klicka för att hantera/växla konton"
-              >
-                <Wallet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <div className="text-left leading-tight">
-                  <div className="font-bold flex items-center gap-1 text-[10px] sm:text-[11px]">
-                    <span className="truncate max-w-[80px] sm:max-w-[100px]">{activeAccount.name}</span>
-                    <ChevronDown className="w-3 h-3 text-slate-400" />
-                  </div>
-                  <div className="font-mono text-emerald-400 font-black text-[11px] sm:text-xs">
-                    {activeAccount.currency}{activeAccount.balance.toLocaleString()}
-                  </div>
-                </div>
-              </button>
-            )}
-
-            {/* Pre-Session Routine Button */}
-            {onOpenPreSession && (
-              <button
-                onClick={onOpenPreSession}
-                className="px-2.5 py-1.5 sm:px-3 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-slate-950 font-black rounded-xl border border-cyan-400/50 transition shadow-md shadow-cyan-500/20 flex items-center gap-1 text-[11px] sm:text-xs"
-                title="Kör Pre-Session Rutin (Fokusrutin & Checklista)"
-              >
-                <Sparkles className="w-3.5 h-3.5 fill-slate-950 text-slate-950" />
-                <span className="hidden sm:inline">Pre-Session</span>
-              </button>
-            )}
-
-            {/* Discipline Check Button */}
-            <button
-              onClick={onOpenMindsetCheck}
-              className={`px-2.5 py-1.5 sm:px-3 rounded-xl flex items-center gap-1.5 transition text-[11px] sm:text-xs font-bold relative overflow-hidden ${
-                isSnoozed
-                  ? 'bg-slate-800 text-amber-300 border border-amber-500/50 hover:bg-slate-700/80'
-                  : isCheckDue
-                  ? 'bg-amber-500/20 text-amber-200 border border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.4)] animate-pulse hover:bg-amber-500/30'
-                  : 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-900/60'
-              }`}
-              title={isSnoozed ? 'Pop-ups är snoozade. Klicka för att genomföra kontrollen manuellt.' : undefined}
-            >
-              <ShieldAlert className={`w-3.5 h-3.5 ${isSnoozed ? 'text-amber-400' : isCheckDue ? 'text-amber-300 animate-bounce' : 'text-emerald-400'}`} />
-              <span className="hidden md:inline">Disciplin</span>
-
-              <span
-                className={`text-[9px] sm:text-[10px] px-1.5 py-0.2 rounded-full font-black ${
-                  isSnoozed
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                    : isCheckDue
-                    ? 'bg-amber-500 text-slate-950'
-                    : 'bg-emerald-500/30 text-emerald-200'
-                }`}
-              >
-                {isSnoozed
-                  ? 'Snoozad'
-                  : timeAgoMinutes === null
-                  ? '⚠️ Krävs'
-                  : timeAgoMinutes === 0
-                  ? '🟢 <1m'
-                  : timeAgoMinutes < 20
-                  ? `🟢 ${timeAgoMinutes}m`
-                  : `⚠️ ${timeAgoMinutes}m`}
-              </span>
-            </button>
-
-            {/* Auth Login Button */}
-            {onOpenAuthModal && (
-              <button
-                onClick={onOpenAuthModal}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 rounded-xl border text-[11px] sm:text-xs font-bold transition ${
-                  currentUser
-                    ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300 hover:bg-emerald-900/80'
-                    : 'bg-cyan-950/60 border-cyan-500/50 text-cyan-300 hover:bg-cyan-900/80'
-                }`}
-                title={currentUser ? `Inloggad som ${currentUser.email || 'Användare'}` : 'Logga in för molnsynk'}
-              >
-                {currentUser ? (
-                  <>
-                    <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="hidden lg:inline max-w-[100px] truncate">{currentUser.email?.split('@')[0] || 'Konto'}</span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  </>
-                ) : (
-                  <>
-                    <LogIn className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Inloggning</span>
-                  </>
-                )}
-              </button>
-            )}
-
-            {/* Quick System Buttons: Tour, Manual, Settings, Export, Reset */}
-            <div className="flex items-center gap-1 pl-1 border-l border-slate-800">
-              {onOpenOnboarding && (
-                <button
-                  onClick={onOpenOnboarding}
-                  title="Guidad Interaktiv Tour"
-                  className="p-1.5 sm:p-2 bg-slate-800 hover:bg-slate-700 text-cyan-400 rounded-xl transition border border-slate-700/80"
-                >
-                  <HelpCircle className="w-3.5 h-3.5 text-cyan-400" />
-                </button>
-              )}
-
-              {onOpenManual && (
-                <button
-                  onClick={onOpenManual}
-                  title="Manual & Juridik"
-                  className="p-1.5 sm:p-2 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded-xl transition border border-slate-700/80"
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                </button>
-              )}
-
-              {onOpenSettings && (
-                <button
-                  onClick={onOpenSettings}
-                  title="Inställningar"
-                  className="p-1.5 sm:p-2 bg-slate-800 hover:bg-slate-700 text-cyan-400 rounded-xl transition border border-slate-700/80"
-                >
-                  <Settings className="w-3.5 h-3.5" />
-                </button>
-              )}
-
-              <button
-                onClick={onExportData}
-                title="Exportera data (JSON)"
-                className="p-1.5 sm:p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition border border-slate-700/80 hidden sm:block"
-              >
-                <Download className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={onResetData}
-                title="Återställ demo-data"
-                className="p-1.5 sm:p-2 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-red-400 rounded-xl transition border border-slate-700/80 hidden sm:block"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
+          )}
         </div>
       </div>
     </header>
   );
 };
-

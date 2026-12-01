@@ -141,7 +141,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {/* Left Column: Value Proposition & Taglines */}
               <div className="lg:col-span-7 space-y-6 text-left">
                 <div className="inline-flex items-center space-x-2 px-3 py-1.5 rounded-full bg-cyan-950/80 border border-cyan-800/80 text-cyan-300 text-xs font-semibold tracking-wide">
-                  <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+                  <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
                   <span>Sveriges Ledande AI-Partner för ICT & SMC Traders</span>
                 </div>
 

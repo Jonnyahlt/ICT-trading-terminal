@@ -29,6 +29,7 @@ import {
   Quote,
 } from 'lucide-react';
 import { MarkdownText } from './MarkdownText';
+import { ChartTimeframeTag, CHART_TIMEFRAME_TAGS, MAX_CHAT_IMAGES, timeframeGroup, chartTagLabel } from '../utils/chartTags';
 
 interface AIPartnerChatProps {
   messages: ChatMessage[];
@@ -36,7 +37,8 @@ interface AIPartnerChatProps {
     text: string,
     imagesBase64?: string[],
     activeSessionSources?: SourceItem[],
-    responseMode?: 'AUTO' | 'SHORT' | 'DEEP'
+    responseMode?: 'AUTO' | 'SHORT' | 'DEEP',
+    imageTags?: ChartTimeframeTag[]
   ) => Promise<void>;
   riskSettings: RiskSettings;
   sources: SourceItem[]; // Session sources
@@ -66,6 +68,8 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
 }) => {
   const [inputText, setInputText] = useState('');
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
+  // Timeframe tag per attached chart ('AUTO' = the mentor reads it from the chart).
+  const [imageTags, setImageTags] = useState<ChartTimeframeTag[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   // Answer length: AUTO lets the server read the situation (chart timeframe, Kill Zone, question).
   const [responseMode, setResponseMode] = useState<'AUTO' | 'SHORT' | 'DEEP'>('AUTO');
@@ -116,7 +120,18 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
   };
 
   const appendImages = (newImages: string[]) => {
-    setSelectedImages((prev) => [...prev, ...newImages].slice(0, 5));
+    setSelectedImages((prev) => [...prev, ...newImages].slice(0, MAX_CHAT_IMAGES));
+    setImageTags((prev) => [...prev, ...newImages.map(() => 'AUTO' as ChartTimeframeTag)].slice(0, MAX_CHAT_IMAGES));
+  };
+
+  const removeImage = (idx: number) => {
+    setSelectedImages((prev) => prev.filter((_, i) => i !== idx));
+    setImageTags((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const clearImages = () => {
+    setSelectedImages([]);
+    setImageTags([]);
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -214,14 +229,15 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
 
     const textToSend = inputText;
     const imagesToSend = selectedImages.length > 0 ? selectedImages : undefined;
+    const tagsToSend = imagesToSend ? selectedImages.map((_, i) => imageTags[i] || 'AUTO') : undefined;
     const activeSources = sources.filter((s) => s.isActive);
 
     setInputText('');
-    setSelectedImages([]);
+    clearImages();
     setIsLoading(true);
 
     try {
-      await onSendMessage(textToSend, imagesToSend, activeSources, responseMode);
+      await onSendMessage(textToSend, imagesToSend, activeSources, responseMode, tagsToSend);
       if (imagesToSend && imagesToSend.length > 0 && onTriggerMindsetCheck) {
         onTriggerMindsetCheck('CHART_ANALYSIS');
       }
@@ -254,101 +270,83 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       onPaste={handlePaste}
-      className={`relative flex flex-col ${compactMode ? 'h-[calc(100vh-96px)]' : 'h-[calc(100vh-124px)]'} max-w-[1920px] w-full mx-auto px-3 sm:px-6 lg:px-8 2xl:px-10 pt-1.5 pb-0`}
+      className="relative flex flex-col h-full w-full max-w-[1180px] min-[2800px]:max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 pb-3"
     >
       {/* Drag & Drop Overlay */}
       {isDragging && (
-        <div className="absolute inset-0 z-40 bg-cyan-950/90 border-2 border-dashed border-cyan-400 rounded-2xl backdrop-blur-sm flex flex-col items-center justify-center text-cyan-300 p-6 space-y-3 animate-fade-in">
-          <UploadCloud className="w-16 h-16 text-cyan-400 animate-bounce" />
-          <h3 className="text-lg font-bold">Släpp din Chart-bild här!</h3>
-          <p className="text-xs text-cyan-200">Bilden bifogas direkt till din ICT Partner i chatten.</p>
+        <div className="absolute inset-3 z-40 bg-slate-950/90 border border-dashed border-cyan-400/60 rounded-2xl backdrop-blur-sm flex flex-col items-center justify-center text-slate-200 p-6 gap-2">
+          <UploadCloud className="w-10 h-10 text-cyan-300" />
+          <h3 className="text-[15px] font-semibold">Släpp graferna här</h3>
+          <p className="text-[12px] text-slate-400">De bifogas till nästa meddelande. Välj tidsram på varje innan du skickar.</p>
         </div>
       )}
 
       {/* Paste Notification Banner */}
       {pasteNotification && (
-        <div className="absolute top-6 left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-xl border border-emerald-400 animate-bounce flex items-center gap-2">
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-50 bg-slate-800 text-slate-100 text-[12px] px-3 py-2 rounded-lg shadow-xl shadow-black/30 border border-slate-700 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" />
           <span>{pasteNotification}</span>
         </div>
       )}
 
-      {/* Top Header Banner */}
-      <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-3.5 mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xl shrink-0">
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/20 shrink-0">
-            <span className="text-xl">{lockedRole ? lockedRole.icon : '⚙️'}</span>
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base font-bold text-white flex items-center gap-1.5">
-                {partnerName}
-              </h2>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/60 text-amber-300 bg-amber-950/40">
-                {lockedRole ? lockedRole.name : 'Auto'} · {activeTone.name}
-              </span>
-              <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-            </div>
-            <p className="text-xs text-slate-400 max-w-2xl truncate mt-0.5">
-              {partnerTitle}
-            </p>
-          </div>
+      {/* Mentor bar */}
+      <div className="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-800 shrink-0">
+        <div className="min-w-0 flex items-baseline gap-2">
+          <h2 className="text-[15px] font-semibold text-slate-50 truncate">{partnerName}</h2>
+          <span className="hidden sm:inline text-[12px] text-slate-400 truncate">
+            {lockedRole ? `${lockedRole.icon} ${lockedRole.name} leder` : 'Mentorteam på Auto'}, ton: {activeTone.name}
+          </span>
         </div>
 
-        <div className="flex items-center space-x-2 flex-wrap sm:flex-nowrap">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
               setShowPersonalityPicker(!showPersonalityPicker);
               if (showSourcesPanel) setShowSourcesPanel(false);
             }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5 ${
-              showPersonalityPicker
-                ? 'bg-amber-500/20 border-amber-500 text-amber-200 shadow'
-                : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+            aria-expanded={showPersonalityPicker}
+            className={`h-8 px-2.5 rounded-lg text-[12px] border transition flex items-center gap-1.5 ${
+              showPersonalityPicker ? 'bg-slate-800 border-slate-600 text-slate-100' : 'border-slate-800 text-slate-300 hover:bg-slate-800'
             }`}
           >
-            <span>👥</span>
             <span>Mentorteam</span>
             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showPersonalityPicker ? 'rotate-180' : ''}`} />
           </button>
 
-          {onOpenSettings && (
-            <button
-              onClick={onOpenSettings}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition flex items-center space-x-1.5"
-              title="Öppna Inställningar för Mentorns Namn & Kärnkällor"
-            >
-              <Settings className="w-4 h-4 text-cyan-400" />
-              <span className="hidden sm:inline">Anpassa</span>
-            </button>
-          )}
-
           <button
+            type="button"
             onClick={() => {
               setShowSourcesPanel(!showSourcesPanel);
               if (showPersonalityPicker) setShowPersonalityPicker(false);
             }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5 ${
-              showSourcesPanel
-                ? 'bg-cyan-600/20 border-cyan-500/50 text-cyan-300'
-                : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+            aria-expanded={showSourcesPanel}
+            className={`h-8 px-2.5 rounded-lg text-[12px] border transition flex items-center gap-1.5 ${
+              showSourcesPanel ? 'bg-slate-800 border-slate-600 text-slate-100' : 'border-slate-800 text-slate-300 hover:bg-slate-800'
             }`}
           >
-            <BookOpen className="w-4 h-4 text-cyan-400" />
-            <span>Källor & Filer</span>
-            {sources.length > 0 && (
-              <span className="px-1.5 py-0.5 bg-cyan-500 text-slate-950 font-black rounded-full text-[10px]">
-                {sources.length}
-              </span>
-            )}
+            <BookOpen className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Källor</span>
+            {sources.length > 0 && <span className="text-slate-500">{sources.length}</span>}
           </button>
+
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="h-8 w-8 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition inline-flex items-center justify-center"
+              title="Mentorns namn och grundkällor"
+              aria-label="Mentorns inställningar"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* QUICK PERSONALITY SELECTOR DRAWER */}
       {showPersonalityPicker && (
-        <div className="bg-slate-900 border border-amber-500/40 rounded-2xl p-4 mb-3 space-y-3 shadow-2xl animate-fade-in text-xs shrink-0 max-h-[60vh] overflow-y-auto">
+        <div className="bg-slate-900 border border-slate-700 rounded-xl p-4 mb-3 space-y-3 shadow-2xl shadow-black/30 text-xs shrink-0 max-h-[60vh] overflow-y-auto">
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
             <span className="font-bold text-amber-300 text-sm flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-400" />
@@ -481,7 +479,7 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
       )}
 
       {/* Chat Messages Area - Optimized for Widescreen & Compact Reading */}
-      <div className="flex-1 overflow-y-auto space-y-3.5 pr-2 mb-3 scrollbar-thin scrollbar-thumb-slate-800">
+      <div className="flex-1 overflow-y-auto space-y-4 pr-1 mb-3" aria-live="polite">
         {messages.map((msg) => (
           <div
             key={msg.id}
@@ -491,29 +489,27 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
           >
             {/* Avatar */}
             <div
-              className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 ${
-                msg.sender === 'user'
-                  ? 'bg-slate-700 text-white shadow-md'
-                  : 'bg-cyan-600/30 text-cyan-300 border border-cyan-500/40 shadow-md'
+              className={`w-7 h-7 rounded-lg hidden sm:flex items-center justify-center shrink-0 ${
+                msg.sender === 'user' ? 'bg-slate-800 text-slate-300' : 'bg-slate-800 text-cyan-300'
               }`}
             >
-              {msg.sender === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4 text-cyan-400" />}
+              {msg.sender === 'user' ? <User className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}
             </div>
 
             {/* Bubble */}
             <div
-              className={`max-w-[96%] sm:max-w-[92%] lg:max-w-[88%] xl:max-w-[82%] rounded-2xl p-4 text-sm shadow-xl transition-all ${
+              className={`rounded-2xl px-4 py-3 text-[14px] leading-relaxed ${
                 msg.sender === 'user'
-                  ? 'bg-cyan-600 text-white rounded-tr-none'
-                  : 'bg-slate-900/95 border border-slate-800/90 text-slate-100 rounded-tl-none'
+                  ? 'max-w-[min(88%,720px)] bg-cyan-400/10 border border-cyan-400/20 text-slate-100 rounded-tr-md'
+                  : 'max-w-[min(100%,860px)] min-[2800px]:max-w-[min(100%,980px)] bg-slate-900 border border-slate-800 text-slate-100 rounded-tl-md'
               }`}
             >
               {/* Optional Attached Images (Multi-timeframe HTF -> LTF charts) */}
               {((msg.imageUrls && msg.imageUrls.length > 0) || msg.imageUrl) && (
                 <div className="mb-3 space-y-1.5">
-                  <div className="text-[10px] font-bold text-cyan-300/90 uppercase tracking-wider flex items-center gap-1">
-                    <ImageIcon className="w-3.5 h-3.5 text-cyan-400" />
-                    Bifogade Chart-bilder ({msg.imageUrls?.length || 1}):
+                  <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    {msg.imageUrls?.length || 1} {(msg.imageUrls?.length || 1) === 1 ? 'graf' : 'grafer'}
                   </div>
                   <div className={`grid gap-2 ${
                     (msg.imageUrls?.length || 1) > 1 ? 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4' : 'grid-cols-1 max-w-md'
@@ -544,7 +540,7 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
                           }}
                         />
                         <div className="absolute bottom-1 left-1 px-1.5 py-0.5 bg-slate-900/90 text-[9px] font-bold text-cyan-300 rounded border border-slate-700">
-                          {idx === 0 ? 'Chart 1 (HTF)' : idx === 1 ? 'Chart 2 (LTF)' : `Chart ${idx + 1}`}
+                          {chartTagLabel(msg.imageTags?.[idx], idx)}
                         </div>
                       </div>
                     ))}
@@ -569,32 +565,29 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
 
               {/* Message Text with Structured Compact Line Heights */}
               {msg.sender === 'assistant' ? (
-                <MarkdownText
-                  text={msg.text}
-                  className="leading-snug sm:leading-relaxed text-slate-100 tracking-wide font-normal"
-                />
+                <MarkdownText text={msg.text} className="text-slate-100" />
               ) : (
-                <div className="whitespace-pre-wrap leading-snug sm:leading-relaxed text-slate-100 tracking-wide font-normal">
+                <div className="whitespace-pre-wrap text-slate-100">
                   {msg.text}
                 </div>
               )}
 
               {/* Message Footer / Timestamp */}
               {msg.sender === 'assistant' ? (
-                <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] flex-wrap gap-2">
+                <div className="mt-2.5 flex items-center justify-between text-[11px] flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => handleSaveMessageAsSource(msg.text)}
-                    className="flex items-center gap-1.5 px-2.5 py-1 bg-cyan-950/80 hover:bg-cyan-900/90 text-cyan-300 rounded-lg border border-cyan-500/40 transition text-[10px] font-bold shadow-sm"
-                    title="Spara detta AI-svar direkt som en källa i kunskapsbanken"
+                    className="flex items-center gap-1.5 px-2 py-1 -ml-2 text-slate-500 hover:text-slate-200 hover:bg-slate-800 rounded-md transition"
+                    title="Spara svaret som en källa i kunskapsbanken"
                   >
-                    <BookOpen className="w-3 h-3 text-cyan-400" />
-                    <span>📌 Spara till Kunskapsbanken</span>
+                    <BookOpen className="w-3 h-3" />
+                    <span>Spara som källa</span>
                   </button>
                   <span className="flex items-center gap-2">
                     {msg.mentorRole && (
                       <span
-                        className="px-1.5 py-0.5 rounded border border-slate-700 bg-slate-900 text-[10px] text-slate-300"
+                        className="text-slate-500"
                         title="Vilken roll i mentorteamet som ledde svaret"
                       >
                         {msg.mentorRole === 'CHART'
@@ -602,11 +595,11 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
                           : `${getRole(msg.mentorRole as MentorRoleId).icon} ${getRole(msg.mentorRole as MentorRoleId).name}`}
                       </span>
                     )}
-                    <span className="text-[10px] text-slate-500 font-mono">{msg.timestamp}</span>
+                    <span className="text-slate-600">{msg.timestamp}</span>
                   </span>
                 </div>
               ) : (
-                <div className="text-[10px] mt-1.5 text-right text-cyan-200 font-mono">
+                <div className="text-[11px] mt-1.5 text-right text-slate-500">
                   {msg.timestamp}
                 </div>
               )}
@@ -616,12 +609,12 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
 
         {isLoading && (
           <div className="flex items-start space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-cyan-600/30 text-cyan-400 border border-cyan-500/40 flex items-center justify-center shrink-0">
-              <Bot className="w-4 h-4" />
+            <div className="w-7 h-7 rounded-lg bg-slate-800 text-cyan-300 hidden sm:flex items-center justify-center shrink-0">
+              <Bot className="w-3.5 h-3.5" />
             </div>
-            <div className="bg-slate-900 border border-slate-800 text-slate-300 rounded-2xl rounded-tl-none p-4 text-xs flex items-center space-x-2">
+            <div className="bg-slate-900 border border-slate-800 text-slate-400 rounded-2xl rounded-tl-md px-4 py-3 text-[13px] flex items-center gap-2">
               <Loader2 className="w-4 h-4 text-cyan-400 animate-spin" />
-              <span>ICT Partnern analyserar marknaden & dina källor...</span>
+              <span>Mentorn läser läget…</span>
             </div>
           </div>
         )}
@@ -631,18 +624,14 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
 
       {/* Custom Prompt Template Buttons Bar */}
       {activeCustomButtons.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-          <span className="text-[10px] font-bold text-cyan-400 uppercase shrink-0 flex items-center gap-1 bg-cyan-950/80 px-2.5 py-1.5 rounded-xl border border-cyan-500/40 shadow-sm">
-            <Zap className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Snabb-mallar:</span>
-          </span>
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 no-scrollbar">
 
           {activeCustomButtons.map((btn) => (
             <button
               key={btn.id}
               onClick={() => handleInsertTemplate(btn.templateText)}
-              className="text-xs bg-gradient-to-r from-cyan-950/90 to-slate-900 hover:from-cyan-900 hover:to-slate-800 border border-cyan-500/50 hover:border-cyan-400 text-cyan-200 hover:text-white px-3.5 py-1.5 rounded-xl whitespace-nowrap transition shadow-lg flex items-center gap-1.5 font-bold shrink-0"
-              title="Klicka för att snabbt klistra in denna mall i prompt-rutan"
+              className="text-[12px] border border-slate-800 hover:border-slate-600 hover:bg-slate-800 text-slate-300 hover:text-slate-100 px-3 h-7 rounded-lg whitespace-nowrap transition flex items-center gap-1.5 shrink-0"
+              title="Klistra in mallen i textfältet"
             >
               <span>{btn.label}</span>
             </button>
@@ -651,58 +640,76 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
           {onOpenSettings && (
             <button
               onClick={onOpenSettings}
-              className="text-[11px] text-slate-400 hover:text-cyan-300 font-semibold px-2 py-1 rounded-lg hover:bg-slate-800 transition flex items-center gap-1 shrink-0 ml-auto"
-              title="Anpassa eller lägg till knappar i inställningar"
+              className="text-[11px] text-slate-500 hover:text-slate-200 px-2 h-7 rounded-lg hover:bg-slate-800 transition flex items-center gap-1 shrink-0 ml-auto"
+              title="Ändra eller lägg till mallar i inställningar"
             >
               <Settings className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Anpassa knappar</span>
+              <span className="hidden sm:inline">Mallar</span>
             </button>
           )}
         </div>
       )}
 
-      {/* Selected Multi-Image Preview Gallery */}
+      {/* Attached charts: set the timeframe on each (Auto = the mentor reads it from the chart) */}
       {selectedImages.length > 0 && (
-        <div className="mb-2 bg-slate-900 border border-cyan-500/50 p-2.5 rounded-2xl shadow-xl">
-          <div className="flex items-center justify-between mb-2 px-1">
-            <span className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
-              <ImageIcon className="w-4 h-4 text-cyan-400" />
-              Bifogade Grafer ({selectedImages.length}): HTF → LTF Analys
+        <div className="mb-2 bg-slate-900 border border-slate-800 p-2.5 rounded-xl">
+          <div className="flex items-center justify-between mb-2 px-1 gap-3">
+            <span className="text-xs text-slate-300 flex items-center gap-1.5">
+              <ImageIcon className="w-3.5 h-3.5 text-cyan-400" />
+              {selectedImages.length} {selectedImages.length === 1 ? 'graf' : 'grafer'}: välj tidsram, eller låt stå på Auto
             </span>
-            <button
-              onClick={() => setSelectedImages([])}
-              className="text-[11px] text-slate-400 hover:text-red-400 font-semibold transition"
-            >
+            <button onClick={clearImages} className="text-[11px] text-slate-400 hover:text-red-300 transition">
               Rensa alla
             </button>
           </div>
 
-          <div className="flex flex-wrap gap-2.5">
-            {selectedImages.map((img, idx) => (
-              <div key={idx} className="relative group bg-slate-950 border border-slate-800 rounded-xl overflow-hidden shadow">
-                <img
-                  src={img}
-                  alt={`Chart ${idx + 1}`}
-                  className="w-20 h-20 object-cover"
-                />
-                <div className="absolute top-1 left-1 px-1.5 py-0.5 bg-black/80 text-[9px] font-extrabold text-cyan-300 rounded border border-cyan-500/30">
-                  {idx === 0 ? 'HTF (Chart 1)' : idx === 1 ? 'LTF (Chart 2)' : `Chart ${idx + 1}`}
+          <div className="flex flex-wrap gap-2">
+            {selectedImages.map((img, idx) => {
+              const tag = imageTags[idx] || 'AUTO';
+              const group = timeframeGroup(tag);
+              return (
+                <div key={idx} className="relative w-32 bg-slate-950 border border-slate-800 rounded-lg overflow-hidden">
+                  <img src={img} alt={`Graf ${idx + 1}`} className="w-32 h-20 object-cover" />
+                  <button
+                    onClick={() => removeImage(idx)}
+                    className="absolute top-1 right-1 p-1 bg-slate-950/80 hover:bg-red-600 text-slate-200 rounded-md transition"
+                    title="Ta bort grafen"
+                    aria-label={`Ta bort graf ${idx + 1}`}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                  <label className="flex items-center gap-1 px-1.5 py-1 border-t border-slate-800 text-[11px]">
+                    <span className="sr-only">Tidsram för graf {idx + 1}</span>
+                    <select
+                      value={tag}
+                      onChange={(e) => {
+                        const next = [...imageTags];
+                        next[idx] = e.target.value as ChartTimeframeTag;
+                        setImageTags(next);
+                      }}
+                      className="flex-1 bg-transparent text-slate-100 focus:outline-none cursor-pointer"
+                    >
+                      {CHART_TIMEFRAME_TAGS.map((t) => (
+                        <option key={t} value={t} className="bg-slate-900">
+                          {t === 'AUTO' ? 'Auto' : t}
+                        </option>
+                      ))}
+                    </select>
+                    {group && (
+                      <span className={`px-1 rounded text-[10px] font-semibold ${group === 'HTF' ? 'text-amber-300 bg-amber-500/10' : 'text-cyan-300 bg-cyan-500/10'}`}>
+                        {group}
+                      </span>
+                    )}
+                  </label>
                 </div>
-                <button
-                  onClick={() => setSelectedImages(selectedImages.filter((_, i) => i !== idx))}
-                  className="absolute top-1 right-1 p-1 bg-red-600 hover:bg-red-500 text-white rounded-full shadow transition"
-                  title="Ta bort denna chart"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
 
       {/* Input Form Box */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-2.5 flex items-end space-x-2 shadow-xl relative mb-1">
+      <div className="bg-slate-900 border border-slate-800 focus-within:border-slate-600 rounded-2xl p-2 flex items-end gap-1.5 relative shrink-0 transition">
         <input
           type="file"
           ref={fileInputRef}
@@ -716,11 +723,12 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
           type="button"
           onClick={() => fileInputRef.current?.click()}
           title="Bifoga en eller flera Chart-bilder (eller klistra in med Ctrl+V / Dra & Släpp)"
-          className="p-2.5 text-slate-400 hover:text-cyan-400 hover:bg-slate-800 rounded-xl transition relative flex items-center gap-1 mb-0.5"
+          className="h-10 w-10 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-xl transition relative inline-flex items-center justify-center mb-6"
+          aria-label="Bifoga grafer"
         >
           <ImageIcon className="w-5 h-5" />
           {selectedImages.length > 0 && (
-            <span className="w-4 h-4 bg-cyan-500 text-slate-950 rounded-full font-black text-[10px] flex items-center justify-center">
+            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 bg-cyan-400 text-slate-950 rounded-full font-semibold text-[10px] flex items-center justify-center">
               {selectedImages.length}
             </span>
           )}
@@ -737,11 +745,12 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
                 handleSend();
               }
             }}
-            placeholder="Skriv din fråga eller klistra in flera chart-bilder (Ctrl+V / Dra & släpp)... [Dra i hörn eller klicka mallar]"
+            placeholder="Fråga mentorn, skriv ”läget?” eller klistra in grafer (Ctrl+V)"
+            aria-label="Meddelande till mentorn"
             rows={compactMode ? 1 : 2}
-            className={`w-full bg-slate-950/80 border border-slate-800 hover:border-slate-700 focus:border-cyan-500 text-sm text-slate-100 placeholder-slate-500 focus:outline-none resize-y rounded-xl p-2.5 ${compactMode ? 'min-h-[40px]' : 'min-h-[52px]'} max-h-[350px] transition font-sans leading-relaxed`}
+            className={`w-full bg-transparent text-[14px] text-slate-100 placeholder-slate-500 focus:outline-none focus-visible:outline-none resize-none px-2 py-2 ${compactMode ? 'min-h-[40px]' : 'min-h-[48px]'} max-h-[350px] leading-relaxed`}
           />
-          <span className="text-[10px] text-slate-500 font-medium px-1 pt-0.5 flex justify-between items-center gap-2">
+          <span className="text-[11px] text-slate-500 px-1 pt-1 flex justify-between items-center gap-2">
             <span className="flex items-center gap-1" role="radiogroup" aria-label="Svarslängd">
               {([
                 ['AUTO', 'Auto', 'Mentorn känner av läget: kort vid 1m/5m-grafer och under Kill Zone, utförlig vid HTF-frågor'],
@@ -755,10 +764,8 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
                   aria-checked={responseMode === val}
                   title={hint}
                   onClick={() => setResponseMode(val)}
-                  className={`px-2 py-0.5 rounded-md border transition font-bold ${
-                    responseMode === val
-                      ? 'bg-cyan-950 border-cyan-500/60 text-cyan-300'
-                      : 'border-slate-800 text-slate-500 hover:text-slate-300'
+                  className={`px-2 h-6 rounded-md transition ${
+                    responseMode === val ? 'bg-slate-800 text-slate-100' : 'text-slate-500 hover:text-slate-300'
                   }`}
                 >
                   {label}
@@ -772,8 +779,9 @@ export const AIPartnerChat: React.FC<AIPartnerChatProps> = ({
         <button
           onClick={handleSend}
           disabled={(!inputText.trim() && selectedImages.length === 0) || isLoading}
-          className="p-3 bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-600 text-white rounded-xl transition flex items-center justify-center shadow-lg shadow-cyan-600/20 mb-1"
-          title="Skicka till ICT Mentorn"
+          className="h-10 w-10 bg-cyan-400 hover:bg-cyan-300 disabled:bg-slate-800 disabled:text-slate-600 text-slate-950 rounded-xl transition inline-flex items-center justify-center mb-6"
+          title="Skicka (Enter)"
+          aria-label="Skicka"
         >
           {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
         </button>

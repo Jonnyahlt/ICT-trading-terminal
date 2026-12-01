@@ -180,6 +180,7 @@ export function pickRole(
     case 'LIVE_ENTRY':
       return 'EXECUTOR';
     case 'CHART_AUTO':
+    case 'TOP_DOWN':
       return null;
     default:
       return 'STRATEGIST';
@@ -191,7 +192,7 @@ export function teamPrompt(role: MentorRoleId | null, tone: MentorToneId): strin
   const rolePart =
     role === null
       ? `[ROLL: väljs av grafens tidsram]
-Är grafen 1m–15m leder Exekutören, är den 1H eller högre leder Strategen.
+Är grafen 1m–15m leder Exekutören, är den 1H eller högre leder Strategen. Vid både HTF- och LTF-grafer: Strategen sätter kontexten kort, Exekutören ger entryn.
 
 ${getRole('EXECUTOR').prompt}
 

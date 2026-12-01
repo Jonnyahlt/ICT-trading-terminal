@@ -4,6 +4,7 @@ import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
 import dotenv from 'dotenv';
 import { pickRole, resolveTone, teamPrompt, getRole, type MentorRoleChoice } from './src/data/mentorTeam';
+import { isChartTimeframeTag, timeframeGroup } from './src/utils/chartTags';
 import { resolveAccess, AccessError } from './server/access';
 import { getCalendar, calendarContextForPrompt } from './server/calendar';
 import { getCurrentKillZoneInfo, convertWallTime, killZoneAt } from './src/utils/ictUtils';
@@ -310,11 +311,15 @@ app.post('/api/chat', async (req, res) => {
     // 1) Situation: how long/what format (response mode), and whether risk limits are hit.
     const lastUserText = [...(Array.isArray(messages) ? messages : [])].reverse().find((m: any) => m?.sender === 'user')?.text || '';
     const chatImageCount = Array.isArray(req.body.imagesBase64) ? req.body.imagesBase64.length : req.body.imageBase64 ? 1 : 0;
+    const chartTags: string[] = Array.isArray(req.body.imageTags)
+      ? req.body.imageTags.slice(0, chatImageCount).map((t: unknown) => (isChartTimeframeTag(t) ? t : 'AUTO'))
+      : [];
     const { mode, reason } = detectResponseMode({
       text: lastUserText,
       imageCount: chatImageCount,
       killZoneActive: getCurrentKillZoneInfo().isKillZoneActive,
       userChoice: userLengthChoice,
+      imageGroups: chartTags.map((t) => timeframeGroup(t)),
     });
     const riskVeto = riskVetoReasons(riskSnapshot).length > 0;
 
@@ -415,20 +420,27 @@ app.post('/api/chat', async (req, res) => {
       imageList.push(req.body.imageBase64);
     }
 
-    if (imageList.length > 1) {
-      fullPrompt += `\n\n[MULTI-CHART OCH MULTI-TIMEFRAME ANALYS]: Användaren har bifogat ${imageList.length} grafer samtidigt för topp-down analys (t.ex. HTF Daily/4H för Bias & DOL, ner till LTF 15m/5m/1m för Entry/FVG/MSS). Utför en sammanhängande analys som kopplar ihop strukturen på Högre Tidsram med den exakta exekveringen på Lägre Tidsram.\n\n`;
+    // Each chart is sent right after its own label, so the model knows which image is which timeframe.
+    const chartLabel = (i: number) => {
+      const tag = chartTags[i];
+      if (!tag || tag === 'AUTO') return `Graf ${i + 1}: tidsram ej angiven – läs av den på grafen (ICT PANEL rad 1 eller TradingViews etikett).`;
+      return `Graf ${i + 1}: ${tag} (${timeframeGroup(tag)}), angiven av användaren.`;
+    };
+    if (imageList.length > 0) {
+      fullPrompt += `\n\n[BIFOGADE GRAFER: ${imageList.length} st]\n${imageList.map((_, i) => `- ${chartLabel(i)}`).join('\n')}\nAnvändarens tidsram gäller före din egen avläsning. HTF-grafer ger bias och DOL, LTF-grafer ger entry.\n\n`;
     }
 
     fullPrompt += formattedMessages;
 
     const parts: any[] = [{ text: fullPrompt }];
 
-    imageList.forEach((img) => {
+    imageList.forEach((img, i) => {
       if (typeof img === 'string') {
         const rawClean = img.replace(/^data:image\/\w+;base64,/, '').replace(/\s+/g, '');
         const match = rawClean.match(/^[A-Za-z0-9+/=]+/);
         const cleanBase64 = match ? match[0] : '';
         if (cleanBase64.length > 100) {
+          if (imageList.length > 1 || chartTags[i]) parts.push({ text: chartLabel(i) });
           parts.push({
             inlineData: {
               mimeType: 'image/png',

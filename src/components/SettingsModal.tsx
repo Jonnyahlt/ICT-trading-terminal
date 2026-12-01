@@ -889,7 +889,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="bg-gradient-to-r from-cyan-950/80 to-blue-950/80 border border-cyan-500/40 p-4 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="flex items-center space-x-3">
                 <div className="p-2.5 bg-cyan-500/20 text-cyan-300 rounded-xl">
-                  <Brain className="w-6 h-6 animate-pulse" />
+                  <Brain className="w-6 h-6" />
                 </div>
                 <div>
                   <h3 className="font-bold text-white text-sm">Automatisk AI-Mönsteranalys</h3>

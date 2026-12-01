@@ -520,7 +520,7 @@ export const AccountManagerModal: React.FC<AccountManagerModalProps> = ({
                               </span>
                             )}
                             {acc.isBust && (
-                              <span className="px-2 py-0.5 bg-red-600/30 text-red-400 border border-red-500/60 text-[10px] font-black rounded-full flex items-center gap-1 animate-pulse">
+                              <span className="px-2 py-0.5 bg-red-600/30 text-red-400 border border-red-500/60 text-[10px] font-black rounded-full flex items-center gap-1">
                                 <Flame className="w-3 h-3" /> BUST
                               </span>
                             )}

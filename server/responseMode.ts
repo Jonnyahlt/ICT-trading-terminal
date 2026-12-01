@@ -6,7 +6,7 @@
 // images, whether a Kill Zone is active, the user's explicit choice). The model
 // confirms it by reading the chart's timeframe in the image.
 
-export type ResponseMode = 'LIVE_ENTRY' | 'STATUS' | 'HTF_DEEP' | 'COACH' | 'LEARN' | 'CHART_AUTO' | 'DEFAULT';
+export type ResponseMode = 'LIVE_ENTRY' | 'TOP_DOWN' | 'STATUS' | 'HTF_DEEP' | 'COACH' | 'LEARN' | 'CHART_AUTO' | 'DEFAULT';
 export type UserLengthChoice = 'AUTO' | 'SHORT' | 'DEEP';
 
 interface ModeInput {
@@ -14,6 +14,8 @@ interface ModeInput {
   imageCount: number;
   killZoneActive: boolean;
   userChoice?: UserLengthChoice;
+  /** HTF/LTF group per attached chart from the user's timeframe tags (null = Auto/unknown). */
+  imageGroups?: ('HTF' | 'LTF' | null)[];
 }
 
 // Word matcher that also treats å/ä/ö as letters (JS \b does not).
@@ -26,7 +28,7 @@ const HTF = kw(['htf', 'daily', 'weekly', 'dagsgraf' + W + '*', 'veckograf' + W 
 const COACH = kw(['förlust' + W + '*', 'förlor' + W + '*', 'tilt' + W + '*', 'stress' + W + '*', 'fomo', 'hämnd' + W + '*', 'känner', 'frustr' + W + '*', 'ångest', 'dålig dag', 'journal' + W + '*', 'granska min trade', 'review', 'misslyck' + W + '*']);
 const LEARN = kw(['vad är', 'förklara', 'hur fungerar', 'varför', 'lär mig', 'vad betyder', 'skillnad' + W + '* mellan']);
 
-export function detectResponseMode({ text, imageCount, killZoneActive, userChoice }: ModeInput): { mode: ResponseMode; reason: string } {
+export function detectResponseMode({ text, imageCount, killZoneActive, userChoice, imageGroups = [] }: ModeInput): { mode: ResponseMode; reason: string } {
   const t = (text || '').toLowerCase();
   const short = t.trim().length < 80;
 
@@ -43,12 +45,19 @@ export function detectResponseMode({ text, imageCount, killZoneActive, userChoic
   }
 
   if (wantsCoach) return { mode: 'COACH', reason: 'frågan handlar om känslor, förlust eller granskning' };
+
+  // Timeframe tags on the charts are the strongest signal of what the user wants.
+  const hasHtf = imageGroups.includes('HTF');
+  const hasLtf = imageGroups.includes('LTF');
+  if (hasHtf && hasLtf) return { mode: 'TOP_DOWN', reason: 'graferna är märkta med både HTF och LTF' };
+  if (hasLtf && !wantsHtf) return { mode: 'LIVE_ENTRY', reason: 'graferna är märkta som LTF' };
+  if (hasHtf && !wantsEntry) return { mode: 'HTF_DEEP', reason: 'graferna är märkta som HTF' };
   if (wantsEntry && wantsHtf) return { mode: 'LIVE_ENTRY', reason: 'entry på låg tidsram med HTF-kontext' };
   if (wantsEntry) return { mode: 'LIVE_ENTRY', reason: 'frågan gäller entry eller låg tidsram' };
   if (wantsHtf) return { mode: 'HTF_DEEP', reason: 'frågan gäller högre tidsram/bias/plan' };
   if (wantsStatus) return { mode: 'STATUS', reason: 'användaren vill ha en lägesuppdatering' };
   if (wantsLearn && imageCount === 0) return { mode: 'LEARN', reason: 'användaren vill förstå ett koncept' };
-  if (imageCount >= 2 && short) return { mode: 'LIVE_ENTRY', reason: 'flera grafer med kort text (t.ex. NQ/ES sida vid sida)' };
+  if (imageCount === 2 && short) return { mode: 'LIVE_ENTRY', reason: 'två grafer med kort text (t.ex. NQ/ES sida vid sida)' };
   if (imageCount > 0) return { mode: 'CHART_AUTO', reason: killZoneActive ? 'graf delad under aktiv Kill Zone' : 'graf delad' };
   if (short && killZoneActive && t.includes('?')) return { mode: 'STATUS', reason: 'kort fråga under aktiv Kill Zone' };
   return { mode: 'DEFAULT', reason: 'ingen tydlig signal' };
@@ -64,6 +73,11 @@ const MODE_TEXT: Record<Exclude<ResponseMode, 'CHART_AUTO'>, string> = {
 - Avsluta med en rad: "Ingen trade om: …" (invalidation eller vad som saknas).
 - Finns ingen giltig setup: skriv det i en mening och säg exakt vad du väntar på. Hitta inte på en setup.
 - NQ/ES sida vid sida: säg i en rad om det finns SMT (vilken som gör högre high / lägre low) och vilken som är starkast att handla.`,
+  TOP_DOWN: `TOP_DOWN – HTF-grafer för kontext, LTF-grafer för entry.
+- Max ca 180 ord totalt.
+- Först HTF i högst 4 rader sammanlagt för alla HTF-grafer: bias, primär DOL med pris, vad som redan är taget, nyckel-PD-array.
+- Sedan LTF i LIVE_ENTRY-format: 1–3 rangordnade entry-alternativ (**A) Modell**: trigger → entry · SL · TP · R:R) och en rad "Ingen trade om: …".
+- Hänvisa till graferna med deras etikett (t.ex. "4H", "1m") när det hjälper.`,
   STATUS: `STATUS – en lägesuppdatering, inte en analys.
 - 3–5 korta punkter, max ca 80 ord totalt:
   • Session/tid (Kill Zone, Macro, minuter till nästa HIGH-nyhet)
@@ -84,12 +98,15 @@ const MODE_TEXT: Record<Exclude<ResponseMode, 'CHART_AUTO'>, string> = {
 export function modeInstructions(mode: ResponseMode, reason: string): string {
   const chartRule =
     mode === 'CHART_AUTO'
-      ? `Läs först grafens tidsram (ICT PANEL rad 1 eller TradingViews tidsetikett) och välj läge själv:
-- 1m–5m → använd LIVE_ENTRY nedan.
+      ? `Läs först varje grafs tidsram (ICT PANEL rad 1 eller TradingViews tidsetikett) och välj läge själv:
+- Bara 1m–5m → LIVE_ENTRY nedan.
 - 15m → LIVE_ENTRY men med en extra rad om HTF-kontext.
-- 1H och högre → HTF_DEEP nedan.
+- Bara 1H och högre → HTF_DEEP nedan.
+- Blandat (både 1H+ och 15m eller lägre) → TOP_DOWN nedan.
 
 ${MODE_TEXT.LIVE_ENTRY}
+
+${MODE_TEXT.TOP_DOWN}
 
 ${MODE_TEXT.HTF_DEEP}`
       : MODE_TEXT[mode];

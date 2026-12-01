@@ -116,7 +116,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = ({
         <button
           onClick={handleGenerateWeeklyReport}
           disabled={isLoading}
-          className="px-5 py-3 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-lg shadow-cyan-600/20 transition flex items-center justify-center space-x-2 whitespace-nowrap"
+          className="px-5 py-3 bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-slate-950 font-semibold text-xs rounded-xl transition flex items-center justify-center space-x-2 whitespace-nowrap"
         >
           {isLoading ? (
             <>
@@ -204,7 +204,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Strengths */}
               <div className="bg-emerald-950/30 border border-emerald-800/60 rounded-xl p-4">
-                <h4 className="text-xs font-bold text-emerald-300 uppercase tracking-wider mb-3 flex items-center gap-2">
+                <h4 className="text-xs font-bold text-emerald-300 mb-3 flex items-center gap-2">
                   <CheckCircle className="w-4 h-4 text-emerald-400" />
                   Veckans Styrkor & Framsteg
                 </h4>
@@ -220,7 +220,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = ({
 
               {/* Weaknesses */}
               <div className="bg-red-950/30 border border-red-800/60 rounded-xl p-4">
-                <h4 className="text-xs font-bold text-red-300 uppercase tracking-wider mb-3 flex items-center gap-2">
+                <h4 className="text-xs font-bold text-red-300 mb-3 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-red-400" />
                   Disciplinläckor & Förbättringsområden
                 </h4>
@@ -237,7 +237,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = ({
 
             {/* Action Items for Next Week */}
             <div className="bg-cyan-950/30 border border-cyan-800/60 rounded-xl p-5">
-              <h4 className="text-xs font-bold text-cyan-300 uppercase tracking-wider mb-3 flex items-center gap-2">
+              <h4 className="text-xs font-bold text-cyan-300 mb-3 flex items-center gap-2">
                 <Target className="w-4 h-4 text-cyan-400" />
                 Konkreta Fokusläxor Inför Nästa Vecka
               </h4>
@@ -255,7 +255,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = ({
             <div className="bg-slate-800/80 border border-amber-500/40 rounded-xl p-4 flex items-center space-x-3">
               <ShieldCheck className="w-6 h-6 text-amber-400 shrink-0" />
               <div>
-                <span className="text-xs font-bold text-amber-300 uppercase tracking-wider block">Slutgiltigt Omdöme:</span>
+                <span className="text-xs font-bold text-amber-300 block">Slutgiltigt Omdöme:</span>
                 <p className="text-xs text-slate-200 mt-0.5 font-medium">{activeReport.aiCritique?.disciplineVerdict}</p>
               </div>
             </div>

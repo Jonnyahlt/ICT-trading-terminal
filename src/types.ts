@@ -130,6 +130,8 @@ export interface ChatMessage {
   responseMode?: string;
   imageUrl?: string;
   imageUrls?: string[];
+  /** Timeframe tag per attached chart (same order as imageUrls), e.g. '4H', '1m', 'AUTO'. */
+  imageTags?: string[];
   attachedSources?: { title: string; type: SourceType; url?: string }[];
   ictAnalysis?: {
     setupQuality?: 'HÖG' | 'MEDEL' | 'LÅG / UNDVIK';
