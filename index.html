@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Terminal preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.13"></script>
+<style type="text/tailwindcss">
+@theme {
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --color-slate-50: #f3f4f7;
+  --color-slate-100: #e6e8ed;
+  --color-slate-200: #d1d4dc;
+  --color-slate-300: #a3a6af;
+  --color-slate-400: #868993;
+  --color-slate-500: #5d606b;
+  --color-slate-600: #434651;
+  --color-slate-700: #2a2e39;
+  --color-slate-800: #1e222d;
+  --color-slate-900: #161a25;
+  --color-slate-950: #0f121a;
+
+  --color-cyan-200: #b5e6f3;
+  --color-cyan-300: #86d3ea;
+  --color-cyan-400: #5bbfdf;
+  --color-cyan-500: #36a6cc;
+  --color-cyan-600: #2687ab;
+  --color-cyan-700: #1f6a87;
+
+  --color-emerald-300: #5fd3b0;
+  --color-emerald-400: #22ab94;
+  --color-emerald-500: #089981;
+  --color-emerald-600: #067a67;
+
+  --color-red-300: #f7848d;
+  --color-red-400: #f45b67;
+  --color-red-500: #f23645;
+  --color-red-600: #c92a37;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    /* Prices, clocks and PnL keep their width when digits change. */
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-cyan-400);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  /* Thin, quiet scrollbars everywhere. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-slate-700) transparent;
+  }
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-thumb { background: var(--color-slate-700); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+  *::-webkit-scrollbar-track { background: transparent; }
+}
+
+/* Horizontal strips that may scroll on small screens, without a visible bar. */
+.no-scrollbar, .scrollbar-none { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar, .scrollbar-none::-webkit-scrollbar { display: none; }
+
+/* Calm by default: bouncing and pinging effects are switched off app-wide.
+   Status is shown with color, not motion. */
+.animate-bounce, .animate-ping { animation: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+</style>
+<script type="importmap">
+{"imports": {
+  "react": "https://cdn.jsdelivr.net/npm/react@19.1.0/+esm",
+  "react/jsx-runtime": "https://cdn.jsdelivr.net/npm/react@19.1.0/jsx-runtime/+esm",
+  "react-dom/client": "https://cdn.jsdelivr.net/npm/react-dom@19.1.0/client/+esm",
+  "lucide-react": "https://cdn.jsdelivr.net/npm/lucide-react@0.546.0/+esm"
+}}
+</script>
+<script>
+// Preview only: sample calendar (this week's real USD high-impact events) instead of the app's /api/calendar.
+(function(){
+  const ev=[
+    {title:'ISM Manufacturing PMI',currency:'USD',date:'2026-12-01T10:00:00-05:00',impact:'High',forecast:'55.0',previous:'55.5'},
+    {title:'JOLTS Job Openings',currency:'USD',date:'2026-12-01T10:00:00-05:00',impact:'High',forecast:'7.50M',previous:'7.52M'},
+    {title:'ISM Services PMI',currency:'USD',date:'2026-12-03T10:00:00-05:00',impact:'High',forecast:'54.6',previous:'54.5'},
+    {title:'Average Hourly Earnings m/m',currency:'USD',date:'2026-12-04T08:30:00-05:00',impact:'High',forecast:'0.3%',previous:'0.3%'},
+    {title:'Non-Farm Employment Change',currency:'USD',date:'2026-12-04T08:30:00-05:00',impact:'High',forecast:'90K',previous:'165K'},
+    {title:'Unemployment Rate',currency:'USD',date:'2026-12-04T08:30:00-05:00',impact:'High',forecast:'4.1%',previous:'4.1%'},
+    {title:'Prelim UoM Consumer Sentiment',currency:'USD',date:'2026-12-04T10:00:00-05:00',impact:'High',forecast:'52.5',previous:'51.0'}
+  ];
+  const f=window.fetch.bind(window);
+  window.fetch=(u,o)=>String(u).includes('/api/calendar')?Promise.resolve(new Response(JSON.stringify({events:ev,available:true}),{headers:{'Content-Type':'application/json'}})):f(u,o);
+})();
+</script>
+<style>html,body{margin:0;background:#0f121a}body{font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="out.js"></script>
+</body>
+</html>
